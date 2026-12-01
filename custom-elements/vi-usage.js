@@ -512,7 +512,7 @@ class ViUsage extends HTMLElement {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 16px;
-          padding: 0 24px 16px;
+          padding: 16px 24px;
         }
 
         vi-usage .usage-insight-card {
@@ -1277,6 +1277,40 @@ class ViUsage extends HTMLElement {
         <div class="usage-chart" id="usage-chart"></div>
       </section>
 
+      <div class="usage-layout">
+        <section class="usage-map-card" aria-label="Carte des sessions">
+          <div class="usage-map-toolbar">
+            <div class="usage-segmented" role="group" aria-label="Période affichée">
+              <button type="button" data-window="live" class="active">En direct</button>
+              <button type="button" data-window="24h">24 h</button>
+              <button type="button" data-window="7d">7 jours</button>
+              <button type="button" data-window="all">Tout</button>
+            </div>
+            <span class="usage-map-note" id="usage-map-note">Chargement…</span>
+          </div>
+          <div class="usage-map-wrap">
+            <div id="usage-map"></div>
+            <div class="usage-empty" id="usage-empty">
+              Aucune zone à afficher pour cette période.
+            </div>
+            <div class="usage-legend" aria-hidden="true">
+              <span><i style="background: rgb(22 163 74)"></i> En direct</span>
+              <span><i style="background: rgb(37 99 235)"></i> Moins de 24 h</span>
+              <span><i style="background: rgb(148 163 184)"></i> Plus ancien</span>
+            </div>
+          </div>
+        </section>
+
+        <aside class="usage-sessions-card" aria-label="Sessions">
+          <div class="usage-sessions-head">
+            <h2>Sessions</h2>
+            <span class="usage-sessions-count" id="usage-sessions-count"></span>
+          </div>
+          <div class="usage-detail" id="usage-detail" hidden></div>
+          <div class="usage-sessions-list" id="usage-sessions-list"></div>
+        </aside>
+      </div>
+
       <div class="usage-insights">
         <section class="usage-insight-card" aria-label="Itinéraires">
           <div class="usage-insight-head">
@@ -1327,40 +1361,6 @@ class ViUsage extends HTMLElement {
           <div class="usage-contributors" id="usage-contributors"></div>
           <div class="usage-contrib-list" id="usage-contrib-list"></div>
         </section>
-      </div>
-
-      <div class="usage-layout">
-        <section class="usage-map-card" aria-label="Carte des sessions">
-          <div class="usage-map-toolbar">
-            <div class="usage-segmented" role="group" aria-label="Période affichée">
-              <button type="button" data-window="live" class="active">En direct</button>
-              <button type="button" data-window="24h">24 h</button>
-              <button type="button" data-window="7d">7 jours</button>
-              <button type="button" data-window="all">Tout</button>
-            </div>
-            <span class="usage-map-note" id="usage-map-note">Chargement…</span>
-          </div>
-          <div class="usage-map-wrap">
-            <div id="usage-map"></div>
-            <div class="usage-empty" id="usage-empty">
-              Aucune zone à afficher pour cette période.
-            </div>
-            <div class="usage-legend" aria-hidden="true">
-              <span><i style="background: rgb(22 163 74)"></i> En direct</span>
-              <span><i style="background: rgb(37 99 235)"></i> Moins de 24 h</span>
-              <span><i style="background: rgb(148 163 184)"></i> Plus ancien</span>
-            </div>
-          </div>
-        </section>
-
-        <aside class="usage-sessions-card" aria-label="Sessions">
-          <div class="usage-sessions-head">
-            <h2>Sessions</h2>
-            <span class="usage-sessions-count" id="usage-sessions-count"></span>
-          </div>
-          <div class="usage-detail" id="usage-detail" hidden></div>
-          <div class="usage-sessions-list" id="usage-sessions-list"></div>
-        </aside>
       </div>
 
       <div class="usage-route-preview" id="usage-route-preview" hidden aria-hidden="true">
