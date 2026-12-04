@@ -366,6 +366,10 @@ async fn main() {
         .route("/usage", get(usage::usage_page))
         .route("/usage/track", post(usage::usage_track))
         .route("/usage/sessions", get(usage::usage_sessions))
+        .route(
+            "/usage/sessions/{id}/visitor",
+            get(usage::usage_visitor_sessions),
+        )
         .route("/usage/traffic", get(usage::usage_traffic))
         .route("/usage/route", post(usage::usage_route_track))
         .route("/usage/routes", get(usage::usage_routes))

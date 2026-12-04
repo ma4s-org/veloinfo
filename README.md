@@ -80,20 +80,25 @@ minimal et sans donnée personnelle :
 * identifiant de session aléatoire conservé dans `localStorage`, partagé entre
   les onglets du même navigateur ; une nouvelle session démarre après 30
   minutes d'inactivité ;
+* identifiant visiteur aléatoire, distinct de la session et également conservé
+  dans `localStorage`, pour relier les sessions successives du même navigateur.
+  Il ne correspond à aucun compte et ne contient aucune donnée personnelle ;
 * centre et zoom de la carte consultée, jamais la position GPS ;
 * page visitée, langue, taille d'écran et type d'appareil déduit du
   `User-Agent` (stocké sous forme de libellé, pas en clair).
 
-Ni l'adresse IP, ni un identifiant persistant entre les visites ne sont
-enregistrés. Le suivi est first-party et anonyme : il ne dépose pas de cookie
-publicitaire et n'utilise pas l'en-tête `Do Not Track`.
+Ni l'adresse IP ni aucune donnée personnelle ne sont enregistrées. Le suivi est
+first-party et anonyme : il ne dépose pas de cookie publicitaire et n'utilise
+pas l'en-tête `Do Not Track`.
 
 Le tableau de bord `/usage` se rafraîchit toutes les 15 secondes. Il affiche la
 carte des dernières zones consultées, les sessions en direct (activité dans les
 cinq dernières minutes), les pages vues et les actions des 24 heures, un
 graphique du trafic par jour, semaine ou mois, ainsi que le détail de chaque
-session (durée, appareil, navigateur, langue, zone et référent). Les données sont exposées en JSON à `/usage/sessions` et conservées
-dans les tables `usage_session` et `usage_event`.
+session (durée, appareil, navigateur, langue, zone et référent). Le détail d'une
+session liste aussi les autres sessions du même visiteur anonyme. Les données
+sont exposées en JSON à `/usage/sessions` et conservées dans les tables
+`usage_session` et `usage_event`.
 
 Les itinéraires demandés sont listés dans le tableau de bord. Au survol d'une
 ligne, leur tracé est recalculé à la demande et affiché dans un aperçu

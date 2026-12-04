@@ -2,6 +2,9 @@
 //
 // - La session est identifiée par un UUID aléatoire conservé dans
 //   localStorage : il est partagé entre les onglets du même navigateur.
+// - Un identifiant visiteur anonyme, distinct de la session et conservé dans
+//   localStorage, relie les sessions successives du même navigateur. Il ne
+//   contient aucune donnée personnelle et n'est jamais transmis à un tiers.
 // - Aucune adresse IP ni position GPS n'est envoyée. On transmet seulement le
 //   centre et le zoom de la carte consultée.
 // - Une nouvelle session démarre après 30 minutes d'inactivité.
@@ -12,6 +15,7 @@
   const ENDPOINT = '/usage/track';
   const ROUTE_ENDPOINT = '/usage/route';
   const SESSION_KEY = 'vi_usage_session';
+  const VISITOR_KEY = 'vi_usage_visitor';
   const LAST_ACTIVITY_KEY = 'vi_usage_last_activity';
   const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
   const MAP_MOVE_INTERVAL_MS = 8000;
@@ -55,6 +59,14 @@
     safeStorage.set(window.localStorage, SESSION_KEY, sessionId);
   }
 
+  // Identifiant stable du navigateur : il survit au renouvellement de la
+  // session et permet de regrouper les visites successives dans /usage.
+  let visitorId = safeStorage.get(window.localStorage, VISITOR_KEY);
+  if (!visitorId) {
+    visitorId = randomId();
+    safeStorage.set(window.localStorage, VISITOR_KEY, visitorId);
+  }
+
   let position = null;
   try {
     const stored = JSON.parse(localStorage.getItem('position'));
@@ -75,6 +87,7 @@
 
   const payloadFor = (event, extra = {}) => ({
     session_id: sessionId,
+    visitor_id: visitorId,
     event,
     path: window.location.pathname,
     referrer: event === 'page_view' ? (document.referrer || null) : null,
@@ -114,6 +127,7 @@
 
   const routePayload = (event, extra = {}) => ({
     session_id: sessionId,
+    visitor_id: visitorId,
     event,
     ...extra,
   });

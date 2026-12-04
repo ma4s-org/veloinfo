@@ -6,6 +6,7 @@ const REFRESH_MS = 15000;
 const RECENT_SECONDS = 24 * 60 * 60;
 const LIST_LIMIT = 500;
 const ROUTE_PREVIEW_CACHE_LIMIT = 100;
+const VISITOR_CACHE_MS = 15000;
 
 const numberFormat = new Intl.NumberFormat('fr-CA');
 const dateTimeFormat = new Intl.DateTimeFormat('fr-CA', {
@@ -228,6 +229,8 @@ class ViUsage extends HTMLElement {
     this.routePreviewToken = 0;
     this.routePreviewAbort = null;
     this.routePreviewCache = new Map();
+    this.visitorSessions = new Map();
+    this.visitorRequests = new Set();
   }
 
   connectedCallback() {
@@ -1101,6 +1104,68 @@ class ViUsage extends HTMLElement {
           color: var(--vi-text-muted, rgb(113 113 122));
         }
 
+        vi-usage .usage-related {
+          margin-top: 10px;
+          padding-top: 9px;
+          border-top: 1px solid var(--vi-border, rgb(228 228 231));
+          font-size: 0.76rem;
+        }
+
+        vi-usage .usage-related[hidden] {
+          display: none;
+        }
+
+        vi-usage .usage-related-head {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          gap: 8px;
+          margin-bottom: 5px;
+        }
+
+        vi-usage .usage-related-list {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          max-height: 180px;
+          overflow-y: auto;
+        }
+
+        vi-usage .usage-related-session {
+          display: flex;
+          flex-direction: column;
+          gap: 1px;
+          width: 100%;
+          padding: 5px 8px;
+          border: 1px solid var(--vi-border, rgb(228 228 231));
+          border-radius: 8px;
+          background: var(--vi-surface, white);
+          color: inherit;
+          font: inherit;
+          text-align: left;
+          cursor: pointer;
+        }
+
+        vi-usage .usage-related-session:hover {
+          background: var(--vi-surface-2, rgb(244 244 245));
+        }
+
+        vi-usage .usage-related-date {
+          color: var(--vi-text, rgb(24 24 27));
+          font-weight: 600;
+        }
+
+        vi-usage .usage-related-meta {
+          color: var(--vi-text-muted, rgb(82 82 91));
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        vi-usage .usage-related-empty {
+          color: var(--vi-text-muted, rgb(113 113 122));
+        }
+
         vi-usage .maplibregl-popup-content {
           padding: 10px 12px;
           border-radius: 10px;
@@ -1635,7 +1700,23 @@ class ViUsage extends HTMLElement {
           this.selected = current;
           this.renderSessionDetail(current);
         } else {
-          this.clearSelection();
+          // La session peut avoir été choisie dans les sessions du même
+          // visiteur, hors de la fenêtre affichée : on la conserve.
+          const cached = this.selected.visitor_id
+            ? this.visitorSessions.get(this.selected.visitor_id)
+            : null;
+          const related = cached?.sessions.find(
+            (session) => session.id === this.selected.id,
+          );
+          if (related) {
+            this.selected = related;
+            this.renderSessionDetail(related);
+          } else if (this.selected.visitor_id) {
+            this.renderVisitorSessions(this.selected);
+            this.loadVisitorSessions(this.selected);
+          } else {
+            this.clearSelection();
+          }
         }
       }
 
@@ -2357,10 +2438,94 @@ class ViUsage extends HTMLElement {
           ? `<dt>Source</dt><dd>${escapeHtml(sourceLabel(session))}</dd>`
           : ''}
       </dl>
+      <div class="usage-related" id="usage-related" hidden></div>
     `;
     detail.querySelector('.usage-detail-close').addEventListener('click', () => {
       this.clearSelection();
     });
+    this.renderVisitorSessions(session);
+    this.loadVisitorSessions(session);
+  }
+
+  renderVisitorSessions(session) {
+    const container = this.querySelector('#usage-related');
+    if (!container) return;
+
+    if (!session.visitor_id) {
+      container.hidden = true;
+      container.replaceChildren();
+      return;
+    }
+
+    container.hidden = false;
+    const cached = this.visitorSessions.get(session.visitor_id);
+    if (!cached) {
+      container.innerHTML = '<div class="usage-related-empty">Chargement des autres sessions…</div>';
+      return;
+    }
+
+    const others = cached.sessions.filter((other) => other.id !== session.id);
+    if (!others.length) {
+      container.innerHTML = '<div class="usage-related-empty">Aucune autre session pour ce visiteur.</div>';
+      return;
+    }
+
+    const heading = document.createElement('div');
+    heading.className = 'usage-related-head';
+    heading.innerHTML = html`
+      <strong>Autres sessions de ce visiteur</strong>
+      <span class="usage-muted">${numberFormat.format(others.length)}</span>
+    `;
+
+    const list = document.createElement('div');
+    list.className = 'usage-related-list';
+    others.forEach((other) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'usage-related-session';
+      button.innerHTML = html`
+        <span class="usage-related-date">${escapeHtml(dateTimeFormat.format(new Date(other.started_at)))}</span>
+        <span class="usage-related-meta">${escapeHtml(formatDuration(other.duration_seconds))} · ${numberFormat.format(other.page_views)} page(s) · ${escapeHtml(sessionPlace(other))}</span>
+      `;
+      button.addEventListener('click', () => this.selectSession(other));
+      list.appendChild(button);
+    });
+
+    container.replaceChildren(heading, list);
+  }
+
+  async loadVisitorSessions(session) {
+    const visitorId = session.visitor_id;
+    if (!visitorId) return;
+
+    const cached = this.visitorSessions.get(visitorId);
+    if (cached && Date.now() - cached.at < VISITOR_CACHE_MS) return;
+    if (this.visitorRequests.has(visitorId)) return;
+
+    this.visitorRequests.add(visitorId);
+    try {
+      const response = await fetch(
+        `/usage/sessions/${encodeURIComponent(session.id)}/visitor`,
+        { headers: { Accept: 'application/json' }, cache: 'no-store' },
+      );
+      if (response.status === 401 || response.status === 403) {
+        window.location.assign('/usage');
+        return;
+      }
+      if (!response.ok) return;
+
+      const data = await response.json();
+      const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+      this.visitorSessions.set(visitorId, { at: Date.now(), sessions });
+
+      if (this.selected?.visitor_id === visitorId) {
+        this.renderVisitorSessions(this.selected);
+      }
+    } catch (error) {
+      console.error('Usage: chargement des sessions du visiteur', error);
+    } finally {
+      this.visitorRequests.delete(visitorId);
+    }
   }
 
   selectSession(session) {

@@ -2,8 +2,10 @@
 //!
 //! Le suivi est volontairement minimal et sans donnée personnelle : on
 //! conserve la zone de la carte consultée (centre et zoom), le type d'appareil,
-//! la langue et la durée de la session. Ni l'adresse IP, ni la position GPS,
-//! ni un identifiant persistant entre les visites ne sont enregistrés.
+//! la langue et la durée de la session. Ni l'adresse IP ni la position GPS ne
+//! sont enregistrées. Un identifiant visiteur anonyme, conservé dans le
+//! `localStorage` du navigateur, relie seulement les sessions successives de ce
+//! navigateur ; il n'est associé à aucun compte ni à aucune donnée personnelle.
 
 use crate::auth;
 use crate::db::edge::Edge;
@@ -52,6 +54,9 @@ const LIVE_WINDOW_MINUTES: i64 = 5;
 /// Nombre maximum de sessions renvoyées au tableau de bord (carte).
 /// La liste latérale n'en affiche qu'une partie pour rester fluide.
 const SESSION_LIMIT: i64 = 20000;
+
+/// Nombre maximum de sessions renvoyées pour un même visiteur.
+const VISITOR_SESSION_LIMIT: i64 = 200;
 
 /// Centre de la carte utilisé quand aucune position n'a encore été mémorisée.
 ///
@@ -193,6 +198,7 @@ pub struct UsageContributionsQuery {
 #[derive(Debug, Deserialize)]
 pub struct UsageRouteTrack {
     session_id: String,
+    visitor_id: Option<String>,
     event: String,
     route_id: Option<String>,
     start_lat: Option<f64>,
@@ -210,6 +216,7 @@ pub struct UsageRouteTrack {
 #[derive(Debug, Deserialize)]
 pub struct UsageTrack {
     session_id: String,
+    visitor_id: Option<String>,
     event: String,
     path: Option<String>,
     referrer: Option<String>,
@@ -225,6 +232,7 @@ pub struct UsageTrack {
 #[derive(Debug, sqlx::FromRow)]
 struct SessionRow {
     id: Uuid,
+    visitor_id: Option<Uuid>,
     started_at: DateTime<Utc>,
     last_seen: DateTime<Utc>,
     duration_seconds: f64,
@@ -424,6 +432,7 @@ struct UsageStats {
 #[derive(Debug, Serialize)]
 struct SessionJson {
     id: String,
+    visitor_id: Option<String>,
     started_at: String,
     last_seen: String,
     duration_seconds: f64,
@@ -450,6 +459,13 @@ struct UsageSessionsResponse {
     generated_at: String,
     window: String,
     stats: UsageStats,
+    sessions: Vec<SessionJson>,
+}
+
+#[derive(Debug, Serialize)]
+struct UsageVisitorResponse {
+    generated_at: String,
+    visitor_id: Option<String>,
     sessions: Vec<SessionJson>,
 }
 
@@ -555,6 +571,10 @@ pub async fn usage_track(
     let Ok(session_id) = Uuid::parse_str(payload.session_id.trim()) else {
         return StatusCode::BAD_REQUEST;
     };
+    let visitor_id = payload
+        .visitor_id
+        .as_deref()
+        .and_then(|value| Uuid::parse_str(value.trim()).ok());
 
     let event = match payload.event.as_str() {
         "page_view" | "heartbeat" | "map_move" | "action" => payload.event.as_str(),
@@ -585,12 +605,12 @@ pub async fn usage_track(
         insert into usage_session (
             id, started_at, last_seen, last_lat, last_lng, last_zoom,
             path, referrer, language, device, browser, os,
-            screen_width, screen_height, page_views, events
+            screen_width, screen_height, page_views, events, visitor_id
         )
         values (
             $1, now(), now(), $2, $3, $4,
             $5, $6, $7, $8, $9, $10,
-            $11, $12, $13, 1
+            $11, $12, $13, 1, $14
         )
         on conflict (id) do update set
             last_seen = now(),
@@ -606,7 +626,8 @@ pub async fn usage_track(
             screen_width = coalesce(usage_session.screen_width, excluded.screen_width),
             screen_height = coalesce(usage_session.screen_height, excluded.screen_height),
             page_views = usage_session.page_views + excluded.page_views,
-            events = usage_session.events + 1
+            events = usage_session.events + 1,
+            visitor_id = coalesce(usage_session.visitor_id, excluded.visitor_id)
         "#,
     )
     .bind(session_id)
@@ -622,6 +643,7 @@ pub async fn usage_track(
     .bind(screen_width)
     .bind(screen_height)
     .bind(page_view_increment)
+    .bind(visitor_id)
     .execute(&state.conn)
     .await;
 
@@ -677,7 +699,7 @@ pub async fn usage_sessions(
         ),
     };
 
-    let sessions = sessions_since(&state.conn, start)
+    let sessions = sessions_since(&state.conn, start, None, SESSION_LIMIT)
         .await
         .map_err(|error| {
             eprintln!("Usage: lecture des sessions: {:#}", error);
@@ -705,37 +727,101 @@ pub async fn usage_sessions(
         stats,
         sessions: sessions
             .into_iter()
-            .map(|session| {
-                let default_view =
-                    is_default_map_position(session.last_lat, session.last_lng, session.last_zoom);
-                let city = if default_view {
-                    None
-                } else {
-                    cities.get(&session.id)
-                };
-                SessionJson {
-                    id: session.id.to_string(),
-                    started_at: iso(session.started_at),
-                    last_seen: iso(session.last_seen),
-                    duration_seconds: session.duration_seconds.max(0.0),
-                    lat: session.last_lat,
-                    lng: session.last_lng,
-                    zoom: session.last_zoom,
-                    path: session.path,
-                    page_views: session.page_views,
-                    events: session.events,
-                    device: session.device,
-                    browser: session.browser,
-                    os: session.os,
-                    language: session.language,
-                    referrer: session.referrer,
-                    source: session.source,
-                    city: city.map(|(name, _)| name.clone()),
-                    city_distance_km: city.map(|(_, distance)| *distance),
-                    default_view,
-                    live: session.live,
-                }
-            })
+            .map(|session| session_json(session, &cities))
+            .collect(),
+    };
+
+    Ok((
+        [(header::CACHE_CONTROL, "no-store, max-age=0, must-revalidate")],
+        Json(response),
+    ))
+}
+
+fn session_json(session: SessionRow, cities: &HashMap<Uuid, (String, f64)>) -> SessionJson {
+    let default_view =
+        is_default_map_position(session.last_lat, session.last_lng, session.last_zoom);
+    let city = if default_view {
+        None
+    } else {
+        cities.get(&session.id)
+    };
+    SessionJson {
+        id: session.id.to_string(),
+        visitor_id: session.visitor_id.map(|id| id.to_string()),
+        started_at: iso(session.started_at),
+        last_seen: iso(session.last_seen),
+        duration_seconds: session.duration_seconds.max(0.0),
+        lat: session.last_lat,
+        lng: session.last_lng,
+        zoom: session.last_zoom,
+        path: session.path,
+        page_views: session.page_views,
+        events: session.events,
+        device: session.device,
+        browser: session.browser,
+        os: session.os,
+        language: session.language,
+        referrer: session.referrer,
+        source: session.source,
+        city: city.map(|(name, _)| name.clone()),
+        city_distance_km: city.map(|(_, distance)| *distance),
+        default_view,
+        live: session.live,
+    }
+}
+
+/// Renvoie les autres sessions du même visiteur anonyme.
+#[axum::debug_handler]
+pub async fn usage_visitor_sessions(
+    State(state): State<VeloinfoState>,
+    jar: CookieJar,
+    Path(session_id): Path<String>,
+) -> Result<impl axum::response::IntoResponse, StatusCode> {
+    if !is_usage_admin(&state, &jar).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    let session_id = Uuid::parse_str(session_id.trim()).map_err(|_| StatusCode::BAD_REQUEST)?;
+
+    let visitor_id = sqlx::query_scalar::<_, Option<Uuid>>(
+        "select visitor_id from usage_session where id = $1",
+    )
+    .bind(session_id)
+    .fetch_optional(&state.conn)
+    .await
+    .map_err(|error| {
+        eprintln!("Usage: lecture du visiteur de la session: {:#}", error);
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    let Some(visitor_id) = visitor_id else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+
+    let sessions = match visitor_id {
+        Some(visitor_id) => sessions_since(&state.conn, None, Some(visitor_id), VISITOR_SESSION_LIMIT)
+            .await
+            .map_err(|error| {
+                eprintln!("Usage: lecture des sessions du visiteur: {:#}", error);
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?,
+        None => Vec::new(),
+    };
+
+    let cities = match session_cities(&state.conn, &sessions).await {
+        Ok(cities) => cities,
+        Err(error) => {
+            eprintln!("Usage: recherche des villes du visiteur: {:#}", error);
+            HashMap::new()
+        }
+    };
+
+    let response = UsageVisitorResponse {
+        generated_at: iso(Utc::now()),
+        visitor_id: visitor_id.map(|id| id.to_string()),
+        sessions: sessions
+            .into_iter()
+            .map(|session| session_json(session, &cities))
             .collect(),
     };
 
@@ -973,12 +1059,21 @@ pub async fn usage_route_track(
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let session_id = Uuid::parse_str(payload.session_id.trim())
         .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let visitor_id = payload
+        .visitor_id
+        .as_deref()
+        .and_then(|value| Uuid::parse_str(value.trim()).ok());
 
     // La session peut arriver avant son page_view : on la crée au besoin.
     sqlx::query(
-        "insert into usage_session (id) values ($1) on conflict (id) do nothing",
+        r#"
+        insert into usage_session (id, visitor_id) values ($1, $2)
+        on conflict (id) do update set
+            visitor_id = coalesce(usage_session.visitor_id, excluded.visitor_id)
+        "#,
     )
     .bind(session_id)
+    .bind(visitor_id)
     .execute(&state.conn)
     .await
     .map_err(|error| {
@@ -1634,10 +1729,13 @@ async fn session_cities(
 async fn sessions_since(
     conn: &PgPool,
     start: Option<DateTime<Utc>>,
+    visitor_id: Option<Uuid>,
+    limit: i64,
 ) -> Result<Vec<SessionRow>, sqlx::Error> {
     sqlx::query_as::<_, SessionRow>(
         r#"
         select id,
+               visitor_id,
                started_at,
                last_seen,
                extract(epoch from (last_seen - started_at))::double precision
@@ -1657,12 +1755,14 @@ async fn sessions_since(
                (last_seen > now() - interval '5 minutes') as live
         from usage_session
         where last_seen > coalesce($1::timestamptz, 'epoch'::timestamptz)
+          and ($2::uuid is null or visitor_id = $2)
         order by last_seen desc
-        limit $2
+        limit $3
         "#,
     )
     .bind(start)
-    .bind(SESSION_LIMIT)
+    .bind(visitor_id)
+    .bind(limit)
     .fetch_all(conn)
     .await
 }
