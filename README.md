@@ -96,9 +96,10 @@ carte des dernières zones consultées, les sessions en direct (activité dans l
 cinq dernières minutes), les pages vues et les actions des 24 heures, un
 graphique du trafic par jour, semaine ou mois, ainsi que le détail de chaque
 session (durée, appareil, navigateur, langue, zone et référent). Le détail d'une
-session liste aussi les autres sessions du même visiteur anonyme. Les données
-sont exposées en JSON à `/usage/sessions` et conservées dans les tables
-`usage_session` et `usage_event`.
+session liste aussi les autres sessions du même visiteur anonyme et les affiche
+sur la carte (points orange), y compris celles qui sortent de la période
+sélectionnée. Les données sont exposées en JSON à `/usage/sessions` et conservées
+dans les tables `usage_session` et `usage_event`.
 
 Les itinéraires demandés sont listés dans le tableau de bord. Au survol d'une
 ligne, leur tracé est recalculé à la demande et affiché dans un aperçu

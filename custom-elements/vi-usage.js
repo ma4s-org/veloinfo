@@ -231,6 +231,7 @@ class ViUsage extends HTMLElement {
     this.routePreviewCache = new Map();
     this.visitorSessions = new Map();
     this.visitorRequests = new Set();
+    this.visitorFitId = null;
   }
 
   connectedCallback() {
@@ -900,6 +901,10 @@ class ViUsage extends HTMLElement {
           gap: 6px;
         }
 
+        vi-usage .usage-legend span[hidden] {
+          display: none;
+        }
+
         vi-usage .usage-legend i {
           display: inline-block;
           width: 9px;
@@ -1362,6 +1367,7 @@ class ViUsage extends HTMLElement {
               <span><i style="background: rgb(22 163 74)"></i> En direct</span>
               <span><i style="background: rgb(37 99 235)"></i> Moins de 24 h</span>
               <span><i style="background: rgb(148 163 184)"></i> Plus ancien</span>
+              <span id="usage-visitor-legend" hidden><i style="background: rgb(249 115 22)"></i> Sessions du visiteur</span>
             </div>
           </div>
         </section>
@@ -1544,6 +1550,19 @@ class ViUsage extends HTMLElement {
     this.map.on('mouseleave', 'usage-points', () => {
       this.map.getCanvas().style.cursor = '';
     });
+
+    this.map.on('click', 'usage-visitor-points', (event) => {
+      const id = event.features?.[0]?.properties?.id;
+      const session = this.findVisitorSession(id);
+      if (session) this.selectSession(session);
+    });
+
+    this.map.on('mouseenter', 'usage-visitor-points', () => {
+      this.map.getCanvas().style.cursor = 'pointer';
+    });
+    this.map.on('mouseleave', 'usage-visitor-points', () => {
+      this.map.getCanvas().style.cursor = '';
+    });
   }
 
   addUsageLayers() {
@@ -1615,6 +1634,41 @@ class ViUsage extends HTMLElement {
         'circle-stroke-width': 1.5,
       },
     });
+
+    // Toutes les sessions du visiteur sélectionné, y compris celles qui ne
+    // font pas partie de la période affichée dans le tableau de bord.
+    this.map.addSource('usage-visitor-sessions', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+    });
+
+    this.map.addLayer({
+      id: 'usage-visitor-halo',
+      type: 'circle',
+      source: 'usage-visitor-sessions',
+      paint: {
+        'circle-radius': ['case', ['==', ['get', 'selected'], true], 21, 16],
+        'circle-color': 'rgb(249, 115, 22)',
+        'circle-opacity': 0.18,
+      },
+    });
+
+    this.map.addLayer({
+      id: 'usage-visitor-points',
+      type: 'circle',
+      source: 'usage-visitor-sessions',
+      paint: {
+        'circle-radius': ['case', ['==', ['get', 'selected'], true], 10, 7],
+        'circle-color': [
+          'case',
+          ['==', ['get', 'selected'], true], 'rgb(194, 65, 12)',
+          'rgb(249, 115, 22)',
+        ],
+        'circle-opacity': 0.95,
+        'circle-stroke-color': 'white',
+        'circle-stroke-width': 2,
+      },
+    });
   }
 
   updateMapData() {
@@ -1670,6 +1724,63 @@ class ViUsage extends HTMLElement {
     }
   }
 
+  findVisitorSession(id) {
+    if (!id) return null;
+    const visitorId = this.selected?.visitor_id;
+    const cached = visitorId ? this.visitorSessions.get(visitorId) : null;
+    return cached?.sessions.find((session) => session.id === id)
+      || this.sessions.find((session) => session.id === id)
+      || null;
+  }
+
+  updateVisitorMapData() {
+    const visitorId = this.selected?.visitor_id || null;
+    const cached = visitorId ? this.visitorSessions.get(visitorId) : null;
+    const sessions = cached?.sessions || [];
+    const selectedId = this.selected?.id;
+    const features = sessions
+      .filter((session) => session.lat != null && session.lng != null)
+      .map((session) => ({
+        type: 'Feature',
+        geometry: {
+          type: 'Point',
+          coordinates: [session.lng, session.lat],
+        },
+        properties: {
+          id: session.id,
+          selected: session.id === selectedId,
+        },
+      }));
+
+    const legend = this.querySelector('#usage-visitor-legend');
+    if (legend) legend.hidden = features.length === 0;
+
+    if (!this.map?.getSource?.('usage-visitor-sessions')) return;
+
+    this.map.getSource('usage-visitor-sessions').setData({
+      type: 'FeatureCollection',
+      features,
+    });
+
+    if (!features.length) {
+      this.visitorFitId = null;
+      return;
+    }
+
+    // Cadrer une seule fois sur l'ensemble des sessions du visiteur, sans
+    // replacer la carte à chaque rafraîchissement.
+    if (this.visitorFitId !== visitorId && features.length > 1) {
+      const bounds = new maplibregl.LngLatBounds();
+      features.forEach((feature) => bounds.extend(feature.geometry.coordinates));
+      this.map.stop();
+      this.map.fitBounds(bounds, { padding: 70, maxZoom: 12, duration: 600 });
+      this.visitorFitId = visitorId;
+    } else if (this.visitorFitId !== visitorId) {
+      // Une seule session : `selectSession` a déjà centré la carte dessus.
+      this.visitorFitId = visitorId;
+    }
+  }
+
   async refresh() {
     const refresh = this.querySelector('#usage-refresh');
     const requestId = ++this.requestId;
@@ -1718,6 +1829,7 @@ class ViUsage extends HTMLElement {
             this.clearSelection();
           }
         }
+        this.updateVisitorMapData();
       }
 
       const now = new Date();
@@ -2452,8 +2564,8 @@ class ViUsage extends HTMLElement {
     if (!container) return;
 
     if (!session.visitor_id) {
-      container.hidden = true;
-      container.replaceChildren();
+      container.hidden = false;
+      container.innerHTML = '<div class="usage-related-empty">Visiteur non identifié : cette session a été enregistrée avant le suivi des visiteurs. Impossible d\'afficher les autres sessions du même navigateur.</div>';
       return;
     }
 
@@ -2520,6 +2632,7 @@ class ViUsage extends HTMLElement {
 
       if (this.selected?.visitor_id === visitorId) {
         this.renderVisitorSessions(this.selected);
+        this.updateVisitorMapData();
       }
     } catch (error) {
       console.error('Usage: chargement des sessions du visiteur', error);
@@ -2534,18 +2647,38 @@ class ViUsage extends HTMLElement {
     this.renderSessionList();
     this.renderSessionDetail(session);
 
-    if (session.lat == null || session.lng == null) return;
+    if (session.lat == null || session.lng == null) {
+      this.updateVisitorMapData();
+      return;
+    }
 
-    this.map.flyTo({
-      center: [session.lng, session.lat],
-      zoom: Math.max(this.map.getZoom(), 12),
-      duration: 700,
-    });
+    const cachedVisitor = session.visitor_id
+      ? this.visitorSessions.get(session.visitor_id)
+      : null;
+    const visitorPointCount = (cachedVisitor?.sessions || [])
+      .filter((other) => other.lat != null && other.lng != null)
+      .length;
+
+    if (visitorPointCount > 1) {
+      // Plusieurs sessions : on garde la vue d'ensemble et on recadre sur
+      // l'ensemble des points plutôt que de zoomer sur une seule session.
+      this.visitorFitId = null;
+    } else {
+      this.map.flyTo({
+        center: [session.lng, session.lat],
+        zoom: Math.max(this.map.getZoom(), 12),
+        duration: 700,
+      });
+    }
 
     this.popup = new maplibregl.Popup({ offset: 14, maxWidth: '320px' })
       .setLngLat([session.lng, session.lat])
       .setHTML(buildPopupHtml(session))
       .addTo(this.map);
+
+    // Après le recentrage sur la session : si le visiteur a plusieurs
+    // sessions, on recadre sur l'ensemble pour qu'elles soient toutes visibles.
+    this.updateVisitorMapData();
 
     const selectedId = session.id;
     this.popup.on('close', () => {
@@ -2555,6 +2688,7 @@ class ViUsage extends HTMLElement {
         this.popup = null;
         this.querySelector('#usage-detail').hidden = true;
         this.renderSessionList();
+        this.updateVisitorMapData();
       }
     });
   }
@@ -2572,6 +2706,7 @@ class ViUsage extends HTMLElement {
     this.selected = null;
     this.querySelector('#usage-detail').hidden = true;
     this.renderSessionList();
+    this.updateVisitorMapData();
     this.removePopup();
   }
 }
