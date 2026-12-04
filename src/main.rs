@@ -44,8 +44,12 @@ use crate::utils::proxy::martin_proxy;
 use askama::Template;
 use askama_web::WebTemplate;
 use axum::extract::DefaultBodyLimit;
+use axum::extract::Request;
+use axum::http::header;
 use axum::http::HeaderMap;
 use axum::http::HeaderValue;
+use axum::middleware::{self, Next};
+use axum::response::Response;
 
 use axum::routing::post;
 use axum::routing::{get, Router};
@@ -136,6 +140,23 @@ async fn fetch_all_road_works(conn: &PgPool) {
     }
 
     Edge::clear_cache_and_reload(conn).await;
+}
+
+/// Les ressources statiques n'ont pas de nom versionné : on force le
+/// navigateur à revalider à chaque chargement pour qu'un déploiement soit pris
+/// en compte sans attendre l'expiration du cache heuristique.
+async fn revalidate_static_assets(request: Request, next: Next) -> Response {
+    let is_static = ["/pub/", "/custom-elements/", "/node_modules/", "/dist/"]
+        .iter()
+        .any(|prefix| request.uri().path().starts_with(prefix));
+    let mut response = next.run(request).await;
+    if is_static {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-cache"),
+        );
+    }
+    response
 }
 
 #[tokio::main]
@@ -413,6 +434,7 @@ async fn main() {
         .nest_service("/node_modules/", ServeDir::new("node_modules"))
         // État et middleware
         .with_state(state)
+        .layer(middleware::from_fn(revalidate_static_assets))
         .layer(TraceLayer::new_for_http())
         .layer(DefaultBodyLimit::max(1024 * 1024 * 10)); // Limite de 10Mo pour l'upload d'images
 

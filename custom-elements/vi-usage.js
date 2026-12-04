@@ -2565,7 +2565,7 @@ class ViUsage extends HTMLElement {
 
     if (!session.visitor_id) {
       container.hidden = false;
-      container.innerHTML = '<div class="usage-related-empty">Visiteur non identifié : cette session a été enregistrée avant le suivi des visiteurs. Impossible d\'afficher les autres sessions du même navigateur.</div>';
+      container.innerHTML = '<div class="usage-related-empty">Visiteur non identifié : cette session provient d\'une page chargée avant l\'activation du suivi des visiteurs. Seules les sessions chargées après cette activation peuvent être regroupées.</div>';
       return;
     }
 
