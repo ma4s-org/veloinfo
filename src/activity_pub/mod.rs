@@ -508,7 +508,7 @@ fn note_for_comment(comment: &CommentFederation) -> Value {
     let mut attachments = vec![json!({
         "type": "Image",
         "mediaType": "image/png",
-        "url": format!("{}/report/{}/map.png?v=400m", *BASE_URL, comment.report_id),
+        "url": format!("{}/report/{}/map.png?v=400m-v2", *BASE_URL, comment.report_id),
         "name": "Carte de la contribution Vélo info"
     })];
     if let Some(photo) = &comment.photo_path_thumbnail {
@@ -567,6 +567,18 @@ pub async fn publish_comment(conn: &PgPool, comment_id: i32) -> anyhow::Result<(
     };
     if comment.ap_remote_actor_id.is_some() || comment.comment.trim().is_empty() {
         return Ok(());
+    }
+
+    // Prépare la vignette avant la livraison. Les instances distantes
+    // téléchargent la pièce jointe dès réception de la Note : si l'image doit
+    // être générée à ce moment-là, leur requête peut expirer et Mastodon
+    // affiche alors une vignette noire. Les appelants lancent cette fonction
+    // en arrière-plan pour ne pas retarder la réponse au navigateur.
+    if let Err(error) = map_image::render_report_map_cached(conn, comment.report_id).await {
+        eprintln!(
+            "ActivityPub: vignette cartographique du commentaire {} non préchauffée: {:#}",
+            comment.id, error
+        );
     }
 
     let activity = create_activity_for_comment(&comment);

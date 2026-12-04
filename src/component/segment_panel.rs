@@ -262,10 +262,15 @@ pub async fn segment_panel_post(
     }
 
     // Publie le commentaire sur le Fédivers, une fois la photo enregistrée.
+    // La préparation de la vignette cartographique peut prendre quelques
+    // secondes : on publie en arrière-plan pour ne pas retarder la réponse.
     if let Some(comment_id) = federated_comment_id {
-        if let Err(e) = crate::activity_pub::publish_comment(&state.conn, comment_id).await {
-            eprintln!("Error while publishing comment to ActivityPub: {:#}", e);
-        }
+        let conn = state.conn.clone();
+        tokio::spawn(async move {
+            if let Err(e) = crate::activity_pub::publish_comment(&conn, comment_id).await {
+                eprintln!("Error while publishing comment to ActivityPub: {:#}", e);
+            }
+        });
     }
 
     // Publie aussi le signalement complet sur le compte Fédivers personnel de
@@ -794,9 +799,14 @@ pub async fn report_reply_post(
     }
 
     // Publie la réponse sur le Fédivers, une fois la photo enregistrée.
-    if let Err(e) = crate::activity_pub::publish_comment(&state.conn, new_comment_id).await {
-        eprintln!("Error while publishing reply to ActivityPub: {:#}", e);
-    }
+    // La préparation de la vignette cartographique peut prendre quelques
+    // secondes : on publie en arrière-plan pour ne pas retarder la réponse.
+    let conn = state.conn.clone();
+    tokio::spawn(async move {
+        if let Err(e) = crate::activity_pub::publish_comment(&conn, new_comment_id).await {
+            eprintln!("Error while publishing reply to ActivityPub: {:#}", e);
+        }
+    });
 
     (
         jar,

@@ -188,7 +188,11 @@ MapLibre dédiée (`/report/{id}/map-render`), ce qui donne le rendu détaillé
 de la carte (rues, pistes cyclables, bâtiments, hydrographie, noms de lieux).
 Un rendu Rust simplifié sert de repli si Chromium n'est pas disponible.
 L'image générée est mise en cache dans `MAP_CACHE_DIR` pour éviter de
-relancer Chromium à chaque requête.
+relancer Chromium à chaque requête. La vignette est préparée **avant** la
+livraison de la Note : les instances distantes téléchargent la pièce jointe
+dès réception et peuvent sinon expirer pendant la génération, ce qui donne
+une image noire dans Mastodon. Une capture entièrement noire ou transparente
+est rejetée et remplacée par le rendu Rust.
 
 ## Connexion avec son propre compte Fédivers
 

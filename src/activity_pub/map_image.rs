@@ -143,13 +143,27 @@ pub async fn render_report_map_cached(
 
     let cache_path = cache_path(report_id);
     if let Ok(png) = tokio::fs::read(&cache_path).await {
-        if png.starts_with(b"\x89PNG\r\n\x1a\n") {
+        // Un PNG valide peut tout de même être entièrement noir si Chromium
+        // n'a pas réussi à peindre le canvas WebGL. On le régénère plutôt que
+        // de le servir indéfiniment.
+        if is_usable_map_png(&png) {
             return Ok(png);
         }
+        eprintln!(
+            "ActivityPub: vignette en cache invalide pour le signalement {}, régénération",
+            report_id
+        );
     }
 
     let png = match render_report_map_headless(report_id).await {
-        Ok(png) => png,
+        Ok(png) if is_usable_map_png(&png) => png,
+        Ok(_) => {
+            eprintln!(
+                "ActivityPub: capture noire ou vide de la carte {}, repli sur le rendu Rust",
+                report_id
+            );
+            render_report_map(conn, report_id).await?
+        }
         Err(error) => {
             eprintln!(
                 "ActivityPub: rendu headless de la carte {} impossible, repli sur le rendu Rust: {:#}",
@@ -158,6 +172,13 @@ pub async fn render_report_map_cached(
             render_report_map(conn, report_id).await?
         }
     };
+
+    // Certains clients du Fédivers affichent mal les PNG transparents. On
+    // aplatit systématiquement l'image sur le fond clair de la carte.
+    let png = flatten_alpha(png)?;
+    if !is_usable_map_png(&png) {
+        bail!("la vignette générée est vide ou noire");
+    }
 
     if let Some(parent) = cache_path.parent() {
         let _ = tokio::fs::create_dir_all(parent).await;
@@ -173,7 +194,70 @@ fn cache_path(report_id: i32) -> PathBuf {
             .to_string_lossy()
             .into_owned()
     });
-    PathBuf::from(directory).join(format!("report-{}-400m-v1.png", report_id))
+    // La version fait partie du nom : les anciennes vignettes noires sont
+    // ignorées après une correction du rendu.
+    PathBuf::from(directory).join(format!("report-{}-400m-v2.png", report_id))
+}
+
+/// Vérifie qu'un PNG décodable ressemble bien à une carte : assez clair,
+/// avec des variations de luminosité. Une capture WebGL ratée est
+/// généralement uniformément noire.
+fn is_usable_map_png(png: &[u8]) -> bool {
+    let Ok(image) = image::load_from_memory(png) else {
+        return false;
+    };
+    if image.width() < WIDTH / 4 || image.height() < HEIGHT / 4 {
+        return false;
+    }
+
+    let image = image.to_rgb8();
+    const STEP: u32 = 8;
+    let mut sum = 0u64;
+    let mut count = 0u64;
+    let mut light = 0u64;
+    let mut min = u8::MAX;
+    let mut max = 0u8;
+
+    for y in (0..image.height()).step_by(STEP as usize) {
+        for x in (0..image.width()).step_by(STEP as usize) {
+            let [red, green, blue] = image.get_pixel(x, y).0;
+            let luminance =
+                ((red as u32 * 2126 + green as u32 * 7152 + blue as u32 * 722) / 10000) as u8;
+            sum += luminance as u64;
+            count += 1;
+            if luminance >= 32 {
+                light += 1;
+            }
+            min = min.min(luminance);
+            max = max.max(luminance);
+        }
+    }
+
+    if count == 0 {
+        return false;
+    }
+    let mean = sum as f64 / count as f64;
+    let light_fraction = light as f64 / count as f64;
+    max.saturating_sub(min) >= 8 && mean >= 32.0 && light_fraction >= 0.05
+}
+
+/// Aplatit la transparence sur le fond de la carte, puis réencode le PNG
+/// uniquement si nécessaire.
+fn flatten_alpha(png: Vec<u8>) -> Result<Vec<u8>> {
+    let image = image::load_from_memory(&png).context("décodage de la vignette")?;
+    let rgba = image.to_rgba8();
+    if rgba.pixels().all(|pixel| pixel[3] == 255) {
+        return Ok(png);
+    }
+
+    let mut flattened = RgbaImage::from_pixel(rgba.width(), rgba.height(), BACKGROUND);
+    image::imageops::overlay(&mut flattened, &rgba, 0, 0);
+
+    let mut output = Cursor::new(Vec::new());
+    DynamicImage::ImageRgba8(flattened)
+        .write_to(&mut output, ImageFormat::Png)
+        .context("encodage PNG de la carte")?;
+    Ok(output.into_inner())
 }
 
 /// Capture la page MapLibre avec Chromium en mode headless, via le protocole
@@ -798,5 +882,31 @@ mod tests {
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         let image = image::load_from_memory(&png).unwrap();
         assert_eq!((image.width(), image.height()), (WIDTH, HEIGHT));
+        assert!(is_usable_map_png(&png));
+    }
+
+    #[test]
+    fn rejette_une_capture_noire() {
+        let black = RgbaImage::from_pixel(WIDTH, HEIGHT, Rgba([0, 0, 0, 255]));
+        let mut output = Cursor::new(Vec::new());
+        DynamicImage::ImageRgba8(black)
+            .write_to(&mut output, ImageFormat::Png)
+            .unwrap();
+        assert!(!is_usable_map_png(&output.into_inner()));
+        assert!(!is_usable_map_png(b"pas un png"));
+    }
+
+    #[test]
+    fn aplatit_la_transparence() {
+        let transparent = RgbaImage::from_pixel(WIDTH, HEIGHT, Rgba([0, 0, 0, 0]));
+        let mut output = Cursor::new(Vec::new());
+        DynamicImage::ImageRgba8(transparent)
+            .write_to(&mut output, ImageFormat::Png)
+            .unwrap();
+
+        let flattened = flatten_alpha(output.into_inner()).unwrap();
+        let image = image::load_from_memory(&flattened).unwrap().to_rgba8();
+        assert!(image.pixels().all(|pixel| pixel[3] == 255));
+        assert_eq!(image.get_pixel(0, 0).0, BACKGROUND.0);
     }
 }
