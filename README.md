@@ -144,6 +144,27 @@ de doublon. Les conteneurs Matomo ont été retirés de `docker-compose.yaml` ; 
 volumes `matomo` et `matomo-db` peuvent être conservés comme sauvegarde, puis
 supprimés manuellement quand ils ne sont plus nécessaires.
 
+# Aperçus de partage (Open Graph)
+
+Quand une URL de la carte est collée dans Discord, Slack, Mastodon, Facebook
+ou un message texte, l'aperçu utilise le protocole **Open Graph** (`og:title`,
+`og:description`, `og:image`, `og:url`), complété par les **Twitter Cards**
+(`twitter:card`) pour X.
+
+La page d'accueil lit les paramètres de la vue (`lat`, `lng`, `zoom`, et les
+extrémités `start_*` / `end_*` d'un itinéraire ou `point_*` d'un point) et
+émet des balises dynamiques. `og:image` pointe vers `/preview.png`, une
+capture **Chromium headless** de la carte MapLibre réelle : même style, mêmes
+calques (pistes cyclables, travaux, neige), avec le logo et un repère aux
+extrémités d'un itinéraire. L'image fait 1200 × 630 pixels, taille attendue
+par la plupart des clients.
+
+Les captures sont mises en cache dans `MAP_CACHE_DIR/views` pendant 24 h
+pour éviter de relancer Chromium à chaque requête. Si Chromium n'est pas
+disponible, une image de repli avec le logo est servie. Les URL absolues des
+balises reposent sur `VELOINFO_URL`, qui doit donc être l'URL publique du
+site.
+
 # Fédivers (ActivityPub)
 
 Vélo info expose un compte ActivityPub qui rend les commentaires disponibles
@@ -227,9 +248,9 @@ Les variables suivantes sont optionnelles :
 | `FEDIVERSE_ALERT_SUMMARY` | présentation par défaut | Biographie du compte d'alertes. |
 | `FEDIVERSE_VERIFY_SIGNATURES` | `true` | Vérifie les signatures HTTP des activités entrantes. À ne désactiver qu'en développement local. |
 | `FEDIVERSE_VISIBILITY` | `public` | Visibilité des statuts publiés sur les comptes personnels (`public`, `unlisted`, `private`). |
-| `FEDIVERSE_RENDER_URL` | `http://127.0.0.1:3000` | URL interne utilisée par Chromium pour charger la page de rendu de la carte. |
+| `FEDIVERSE_RENDER_URL` | `http://127.0.0.1:3000` | URL interne utilisée par Chromium pour charger les pages de rendu de la carte (vignettes ActivityPub et aperçus de partage). |
 | `CHROMIUM_BIN` | détection automatique | Chemin explicite vers le binaire Chromium/Chrome. |
-| `MAP_CACHE_DIR` | `$TMPDIR/veloinfo-maps` | Répertoire de cache des vignettes générées. |
+| `MAP_CACHE_DIR` | `$TMPDIR/veloinfo-maps` | Répertoire de cache des vignettes générées (ActivityPub et aperçus de partage). |
 
 La clé RSA du compte principal est générée au premier démarrage et conservée
 dans `ap_keys`. Le compte d'alertes a sa propre clé (`ap_alert_keys`) et ses

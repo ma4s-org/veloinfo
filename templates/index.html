@@ -2,10 +2,27 @@
 <html>
 
 <head>
-    <title>Vélo info</title>
+    <title>{{ title }}</title>
     <link rel="icon" href="pub/favicon.ico" />
     <meta charset="utf-8" />
     <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no" />
+    <meta name="description" content="{{ description }}" />
+    <!-- Aperçus de partage : Open Graph (Discord, Slack, Mastodon, Facebook…)
+         et Twitter Cards (X). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Vélo info" />
+    <meta property="og:title" content="{{ title }}" />
+    <meta property="og:description" content="{{ description }}" />
+    <meta property="og:url" content="{{ url }}" />
+    <meta property="og:image" content="{{ image }}" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Carte cyclable Vélo info" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="{{ title }}" />
+    <meta name="twitter:description" content="{{ description }}" />
+    <meta name="twitter:image" content="{{ image }}" />
     <script type="importmap">
         {
             "imports": {

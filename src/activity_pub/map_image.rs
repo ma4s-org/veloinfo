@@ -1,9 +1,8 @@
-//! Génération d'une vignette cartographique pour les messages ActivityPub.
+//! Génération des vignettes cartographiques.
 //!
-//! L'image est volontairement simple : fond clair, réseau de rues issu de la
-//! table `edge`, tracé de la contribution et repère central. Elle est ensuite
-//! jointe à la Note comme image, ce qui permet à Mastodon d'afficher un aperçu
-//! de la carte dans le message.
+//! Deux usages partagent la même capture Chromium de la carte MapLibre :
+//! les Notes ActivityPub (vue centrée sur une contribution) et les aperçus
+//! Open Graph des URL partagées (`/preview.png`).
 
 use anyhow::{anyhow, bail, Context, Result};
 use chromiumoxide::browser::{Browser, BrowserConfig};
@@ -16,7 +15,8 @@ use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use serde_json::Value;
 use sqlx::PgPool;
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::sync::Mutex;
 
@@ -24,10 +24,18 @@ use tokio::sync::Mutex;
 /// évite de lancer plusieurs navigateurs en parallèle sur le serveur.
 static HEADLESS_LOCK: Mutex<()> = Mutex::const_new(());
 
+/// Compteur utilisé pour espacer le nettoyage du cache des aperçus.
+static VIEW_CACHE_WRITES: AtomicU64 = AtomicU64::new(0);
+
 const WIDTH: u32 = 1200;
 const HEIGHT: u32 = 630;
 const PADDING: f64 = 48.0;
 const MAX_EDGES: i64 = 2500;
+
+/// Durée de vie des aperçus Open Graph. Les données de la carte changent
+/// (travaux, neige), mais une image partagée peut rester en cache longtemps :
+/// 24 h est un bon compromis entre fraîcheur et charge Chromium.
+const VIEW_CACHE_TTL_SECS: u64 = 24 * 60 * 60;
 
 /// Largeur minimale de la zone représentée par la vignette, en mètres.
 /// Si la contribution est plus grande, la vue s'élargit pour la contenir.
@@ -263,13 +271,8 @@ fn flatten_alpha(png: Vec<u8>) -> Result<Vec<u8>> {
 /// Capture la page MapLibre avec Chromium en mode headless, via le protocole
 /// DevTools. On attend explicitement le signal `window.__mapReady` avant de
 /// prendre la capture, ce qui évite les images à moitié rendues.
-async fn render_report_map_headless(report_id: i32) -> Result<Vec<u8>> {
+async fn capture_page(url: &str) -> Result<Vec<u8>> {
     let _guard = HEADLESS_LOCK.lock().await;
-    let internal_base = std::env::var("FEDIVERSE_RENDER_URL")
-        .unwrap_or_else(|_| "http://127.0.0.1:3000".to_string())
-        .trim_end_matches('/')
-        .to_string();
-    let url = format!("{}/report/{}/map-render", internal_base, report_id);
 
     let mut builder = BrowserConfig::builder()
         .no_sandbox()
@@ -308,7 +311,7 @@ async fn render_report_map_headless(report_id: i32) -> Result<Vec<u8>> {
 
     let result = async {
         let page = browser
-            .new_page(&url)
+            .new_page(url)
             .await
             .context("ouverture de la page de rendu")?;
 
@@ -347,6 +350,287 @@ async fn render_report_map_headless(report_id: i32) -> Result<Vec<u8>> {
     handler_task.abort();
     result
 }
+
+/// Capture headless de la page de rendu d'une contribution.
+async fn render_report_map_headless(report_id: i32) -> Result<Vec<u8>> {
+    let internal_base = render_base_url();
+    let url = format!("{}/report/{}/map-render", internal_base, report_id);
+    capture_page(&url).await
+}
+
+/// URL interne que Chromium utilise pour joindre l'application. Dans Docker,
+/// l'application écoute sur `127.0.0.1:3000` dans le même conteneur.
+fn render_base_url() -> String {
+    std::env::var("FEDIVERSE_RENDER_URL")
+        .unwrap_or_else(|_| "http://127.0.0.1:3000".to_string())
+        .trim_end_matches('/')
+        .to_string()
+}
+
+/// Vue demandée pour un aperçu Open Graph.
+#[derive(Debug, Clone, Default)]
+pub struct ViewPreview {
+    pub lat: f64,
+    pub lng: f64,
+    pub zoom: f64,
+    /// Repères, dans l'ordre : départ puis arrivée, ou un seul point.
+    pub markers: Vec<(f64, f64)>,
+}
+
+impl ViewPreview {
+    /// Identifiant stable pour le cache disque. Les coordonnées sont arrondies
+    /// pour que deux URL très proches partagent la même image.
+    fn cache_token(&self) -> String {
+        let markers = self
+            .markers
+            .iter()
+            .map(|(lng, lat)| format!("{lng:.5},{lat:.5}"))
+            .collect::<Vec<_>>()
+            .join("_");
+        let markers = if markers.is_empty() {
+            "none".to_string()
+        } else {
+            markers
+        };
+        format!(
+            "{:.5}-{:.5}-{:.2}-{}",
+            self.lat, self.lng, self.zoom, markers
+        )
+    }
+
+    /// Paramètres d'URL décrivant exactement cette vue.
+    pub fn query_string(&self) -> String {
+        let mut query = format!(
+            "lat={:.5}&lng={:.5}&zoom={:.2}",
+            self.lat, self.lng, self.zoom
+        );
+        if !self.markers.is_empty() {
+            let markers = self
+                .markers
+                .iter()
+                .map(|(lng, lat)| format!("{lng:.5},{lat:.5}"))
+                .collect::<Vec<_>>()
+                .join(";");
+            query.push_str("&markers=");
+            query.push_str(&markers);
+        }
+        query
+    }
+}
+
+/// Capture la carte pour un aperçu Open Graph, avec cache disque.
+pub async fn render_view_map_cached(view: &ViewPreview) -> Result<Vec<u8>> {
+    let cache_path = view_cache_path(view);
+    if let Some(png) = read_fresh_view_cache(&cache_path).await {
+        return Ok(png);
+    }
+
+    let png = flatten_alpha(render_view_map_headless(view).await?)?;
+    if !is_usable_map_png(&png) {
+        bail!("la vignette de l'aperçu est vide ou noire");
+    }
+
+    if let Some(parent) = cache_path.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+        let _ = tokio::fs::write(&cache_path, &png).await;
+        prune_expired_views(parent).await;
+    }
+    Ok(png)
+}
+
+/// Supprime de temps en temps les aperçus expirés : l'URL `/preview.png` est
+/// publique et pourrait sinon accumuler un fichier par vue demandée.
+async fn prune_expired_views(directory: &Path) {
+    if VIEW_CACHE_WRITES.fetch_add(1, Ordering::Relaxed) % 32 != 0 {
+        return;
+    }
+    let Ok(mut entries) = tokio::fs::read_dir(directory).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let Ok(metadata) = entry.metadata().await else {
+            continue;
+        };
+        let expired = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.elapsed().ok())
+            .is_some_and(|age| age >= Duration::from_secs(VIEW_CACHE_TTL_SECS));
+        if expired {
+            let _ = tokio::fs::remove_file(entry.path()).await;
+        }
+    }
+}
+
+/// Image de repli quand Chromium n'est pas disponible : le logo sur le fond
+/// clair de la carte, pour que le partage garde une image correcte.
+pub fn render_brand_placeholder() -> Vec<u8> {
+    let mut image = RgbaImage::from_pixel(WIDTH, HEIGHT, BACKGROUND);
+    draw_logo(&mut image);
+    let mut output = Cursor::new(Vec::new());
+    let _ = DynamicImage::ImageRgba8(image).write_to(&mut output, ImageFormat::Png);
+    output.into_inner()
+}
+
+fn view_cache_path(view: &ViewPreview) -> PathBuf {
+    let directory = std::env::var("MAP_CACHE_DIR").unwrap_or_else(|_| {
+        std::env::temp_dir()
+            .join("veloinfo-maps")
+            .to_string_lossy()
+            .into_owned()
+    });
+    // La version fait partie du nom : un changement de rendu invalide les
+    // anciennes captures.
+    PathBuf::from(directory)
+        .join("views")
+        .join(format!("view-{}-v1.png", view.cache_token()))
+}
+
+async fn read_fresh_view_cache(path: &PathBuf) -> Option<Vec<u8>> {
+    let metadata = tokio::fs::metadata(path).await.ok()?;
+    let age = metadata.modified().ok()?.elapsed().ok()?;
+    if age >= Duration::from_secs(VIEW_CACHE_TTL_SECS) {
+        return None;
+    }
+    let png = tokio::fs::read(path).await.ok()?;
+    is_usable_map_png(&png).then_some(png)
+}
+
+async fn render_view_map_headless(view: &ViewPreview) -> Result<Vec<u8>> {
+    let url = format!(
+        "{}/preview/render?{}",
+        render_base_url(),
+        view.query_string()
+    );
+    capture_page(&url).await
+}
+
+/// Page HTML minimale chargée par Chromium pour capturer un aperçu.
+pub fn view_map_html(view: &ViewPreview, public_base: &str) -> Result<String> {
+    let settings = serde_json::json!({
+        "center": [view.lng, view.lat],
+        "zoom": view.zoom,
+        "markers": view.markers,
+    });
+    Ok(VIEW_HTML
+        .replace("__VIEW__", &settings.to_string())
+        .replace("__PUBLIC_BASE__", &serde_json::to_string(public_base)?))
+}
+
+const VIEW_HTML: &str = r#"<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Vélo info – aperçu</title>
+<link href="/node_modules/maplibre-gl/dist/maplibre-gl.css" rel="stylesheet" />
+<style>
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #f8fafc; }
+#map { position: absolute; inset: 0; }
+.maplibregl-ctrl-attrib { display: none !important; }
+.brand {
+  position: absolute; left: 24px; bottom: 24px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 18px 8px 8px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.2);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 22px; font-weight: 600; color: #1e3a8a;
+}
+.brand img { width: 40px; height: 40px; border-radius: 50%; display: block; }
+.attribution {
+  position: absolute; right: 10px; bottom: 8px;
+  font-family: system-ui, sans-serif; font-size: 12px;
+  color: #334155; background: rgba(255, 255, 255, 0.82);
+  padding: 2px 6px; border-radius: 4px;
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="brand"><img src="/pub/logo-big.png" alt=""><span>Vélo info</span></div>
+<div class="attribution">© OpenStreetMap</div>
+<script type="module">
+import * as maplibregl from '/node_modules/maplibre-gl/dist/maplibre-gl.mjs';
+
+const view = __VIEW__;
+const publicBase = __PUBLIC_BASE__;
+
+async function main() {
+  const response = await fetch('/style.json', { cache: 'no-store' });
+  const style = await response.json();
+  const internalBase = window.location.origin;
+  const rewritten = JSON.parse(
+    JSON.stringify(style).split(publicBase).join(internalBase)
+  );
+
+  const map = new maplibregl.Map({
+    container: 'map',
+    style: rewritten,
+    center: view.center,
+    zoom: view.zoom,
+    interactive: false,
+    attributionControl: false,
+    preserveDrawingBuffer: true,
+    fadeDuration: 0,
+    canvasContextAttributes: { antialias: true }
+  });
+
+  let mapLoaded = false;
+  const ready = () => {
+    window.__mapReady = true;
+    document.title = 'ready';
+  };
+
+  map.on('error', (event) => console.error('Map error', event.error));
+  map.on('load', () => {
+    mapLoaded = true;
+    if (view.markers.length > 0) {
+      const isRoute = view.markers.length > 1;
+      const features = view.markers.map((coordinates, index) => ({
+        type: 'Feature',
+        properties: { kind: isRoute && index === 0 ? 'start' : 'end' },
+        geometry: { type: 'Point', coordinates }
+      }));
+      map.addSource('vi-preview-markers', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features }
+      });
+      map.addLayer({
+        id: 'vi-preview-halo',
+        type: 'circle',
+        source: 'vi-preview-markers',
+        paint: { 'circle-radius': 14, 'circle-color': '#ffffff', 'circle-opacity': 0.9 }
+      });
+      map.addLayer({
+        id: 'vi-preview-marker',
+        type: 'circle',
+        source: 'vi-preview-markers',
+        paint: {
+          'circle-radius': 8,
+          'circle-color': ['match', ['get', 'kind'], 'start', '#dc2626', '#2563eb'],
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff'
+        }
+      });
+    }
+    map.once('idle', () => setTimeout(ready, 1200));
+  });
+
+  // Si la carte a commencé à se charger mais que `idle` tarde, on capture
+  // quand même après 15 s.
+  setTimeout(() => {
+    if (mapLoaded) ready();
+  }, 15000);
+}
+
+main().catch((error) => {
+  console.error(error);
+  window.__mapReady = false;
+});
+</script>
+</body>
+</html>
+"#;
 
 /// Page HTML minimale chargée par Chromium pour capturer la carte.
 pub async fn report_map_html(
@@ -883,6 +1167,21 @@ mod tests {
         let image = image::load_from_memory(&png).unwrap();
         assert_eq!((image.width(), image.height()), (WIDTH, HEIGHT));
         assert!(is_usable_map_png(&png));
+    }
+
+    #[test]
+    fn la_page_d_apercu_reprend_la_vue() {
+        let view = ViewPreview {
+            lat: 45.5,
+            lng: -73.6,
+            zoom: 13.0,
+            markers: vec![(-73.6, 45.5)],
+        };
+        let html = view_map_html(&view, "https://veloinfo.ca").unwrap();
+        assert!(html.contains(r#""center":[-73.6,45.5]"#));
+        assert!(html.contains(r#""zoom":13.0"#));
+        assert!(!html.contains("__VIEW__"));
+        assert!(!html.contains("__PUBLIC_BASE__"));
     }
 
     #[test]

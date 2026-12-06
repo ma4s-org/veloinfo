@@ -44,6 +44,7 @@ use crate::utils::proxy::martin_proxy;
 use askama::Template;
 use askama_web::WebTemplate;
 use axum::extract::DefaultBodyLimit;
+use axum::extract::Query;
 use axum::extract::Request;
 use axum::http::header;
 use axum::http::HeaderMap;
@@ -59,6 +60,7 @@ use db::city_snow::{city_snow_mvt, post_city_snow};
 use db::edge::Edge;
 use lazy_static::lazy_static;
 use sqlx::PgPool;
+use std::collections::HashMap;
 use std::env;
 use std::process::exit;
 use tokio_cron_scheduler::{Job, JobScheduler};
@@ -74,6 +76,7 @@ mod auth;
 mod component;
 mod db;
 mod fediverse;
+mod preview;
 mod score_selector_controler;
 mod usage;
 mod utils;
@@ -323,6 +326,9 @@ async fn main() {
     let app = Router::new()
         // Routes principales
         .route("/", get(index))
+        // Aperçus de partage (Open Graph) et page de capture Chromium
+        .route("/preview.png", get(preview::preview_image))
+        .route("/preview/render", get(preview::preview_render_page))
         .route("/auth", get(auth))
         .route("/logout", get(logout))
         // Panels d'information et de segments
@@ -445,19 +451,53 @@ async fn main() {
 
 /// Structure du template pour la page d'accueil (index.html)
 #[derive(Template, WebTemplate)]
-#[template(path = "index.html", escape = "none")]
-pub struct IndexTemplate;
+#[template(path = "index.html")]
+pub struct IndexTemplate {
+    title: String,
+    description: String,
+    url: String,
+    image: String,
+}
 
 /// Handler pour la page d'accueil
 #[axum::debug_handler]
-pub async fn index() -> (HeaderMap, IndexTemplate) {
-    let template = IndexTemplate;
+pub async fn index(Query(params): Query<HashMap<String, String>>) -> (HeaderMap, IndexTemplate) {
+    let meta = preview::PreviewMeta::from_query(&params);
+    let template = IndexTemplate {
+        title: meta.title,
+        description: meta.description,
+        url: meta.url,
+        image: meta.image,
+    };
     let mut headers = HeaderMap::new();
     headers.insert(
         "Content-Type",
         HeaderValue::from_static("text/html; charset=utf-8"),
     );
     (headers, template)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn la_page_accueil_contient_les_metadonnees_open_graph() {
+        let template = IndexTemplate {
+            title: "Vélo info".to_string(),
+            description: "La carte cyclable".to_string(),
+            url: "https://veloinfo.ca/?lat=45.5&lng=-73.6&zoom=14".to_string(),
+            image: "https://veloinfo.ca/preview.png?lat=45.5&lng=-73.6&zoom=14".to_string(),
+        };
+        let html = template.render().unwrap();
+        assert!(html.contains(r#"<meta property="og:title" content="Vélo info" />"#));
+        // Askama échappe les `&` de l'URL en référence numérique.
+        assert!(html.contains(
+            r#"<meta property="og:image" content="https://veloinfo.ca/preview.png?lat=45.5&#38;lng=-73.6&#38;zoom=14" />"#
+        ));
+        assert!(html.contains(r#"<meta name="twitter:card" content="summary_large_image" />"#));
+        assert!(html.contains(r#"<meta property="og:image:width" content="1200" />"#));
+    }
 }
 
 /// Handler pour servir le service worker avec les bons en-têtes
