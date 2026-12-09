@@ -34,6 +34,8 @@ pub async fn bike_path_mvt(
                  aw.tags->>'cycleway:left' = 'track' OR
                  aw.tags->>'cycleway:right' = 'track')
                 AND COALESCE(aw.tags->>'access', 'yes') <> 'no'
+                -- Un passage piéton non marqué n'est pas affiché comme aménagement cyclable.
+                AND NOT (aw.tags->>'footway' = 'crossing' AND aw.tags->>'crossing' = 'unmarked')
                 AND aw.geom && b.geom
         ),
         all_bike_paths AS (
@@ -85,6 +87,8 @@ pub async fn bike_path_mvt(
             FROM all_way aw, bounds b
             WHERE COALESCE(aw.tags->>'bicycle', 'yes') <> 'no'
               AND COALESCE(aw.tags->>'access', 'yes') <> 'no'
+              -- Un passage piéton non marqué n'est pas affiché comme aménagement cyclable.
+              AND NOT (aw.tags->>'footway' = 'crossing' AND aw.tags->>'crossing' = 'unmarked')
               AND aw.geom && b.geom
         ),
         all_bike_paths AS (

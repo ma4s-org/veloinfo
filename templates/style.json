@@ -2191,6 +2191,19 @@
           ]
         ],
         [
+          "any",
+          [
+            "!=",
+            "crossing",
+            "unmarked"
+          ],
+          [
+            "!=",
+            "footway",
+            "crossing"
+          ]
+        ],
+        [
           "!has",
           "tunnel"
         ]

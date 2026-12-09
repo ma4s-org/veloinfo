@@ -77,6 +77,8 @@ pub async fn route_verte_mvt(
             WHERE
                 aw.in_route_verte = true
                 AND COALESCE(aw.tags->>'bicycle', 'yes') <> 'no'
+                -- Un passage piéton non marqué n'est pas affiché sur la carte.
+                AND NOT (aw.tags->>'footway' = 'crossing' AND aw.tags->>'crossing' = 'unmarked')
                 AND aw.geom && b.geom
         )
         SELECT ST_AsMVT(mvtgeom.*, 'route_verte', 4096, 'geom')
@@ -188,6 +190,8 @@ pub async fn route_verte_stats(
             WHERE
                 aw.in_route_verte = true
                 AND COALESCE(aw.tags->>'bicycle', 'yes') <> 'no'
+                -- Un passage piéton non marqué n'est pas affiché sur la carte.
+                AND NOT (aw.tags->>'footway' = 'crossing' AND aw.tags->>'crossing' = 'unmarked')
         ),
         total AS (
             SELECT

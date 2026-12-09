@@ -258,6 +258,12 @@ fn get_cost(fast_or_safe: FastOrSafe, edge: &EdgePoint, allow_ferry: bool) -> f6
         return 10000.0;
     }
 
+    // Un passage piéton (`footway=crossing`) ne doit pas être traversé en
+    // `bicycle=dismount`, qu'il soit marqué ou non.
+    if edge.footway_crossing && edge.bicycle == Some(Bicycle::Dismount) {
+        return 10000.0;
+    }
+
     let mut cost: f64 = if edge.highway == Some(Highway::Steps) {
         if edge.bicycle == Some(Bicycle::Yes) || edge.bicycle == Some(Bicycle::Designated) {
             15.0
@@ -384,6 +390,45 @@ mod tests {
         };
         let cost = get_cost(FastOrSafe::Safe, &edge, true);
         assert_eq!(cost, 10000.0);
+    }
+
+    #[test]
+    fn test_footway_crossing_forbidden_even_with_dismount() {
+        let edge = EdgePoint {
+            footway: Some(crate::db::edge::Footway::Crossing),
+            footway_crossing: true,
+            bicycle: Some(crate::db::edge::Bicycle::Dismount),
+            highway: Some(crate::db::edge::Highway::Footway),
+            ..EdgePoint::default()
+        };
+        let cost = get_cost(FastOrSafe::Safe, &edge, true);
+        assert_eq!(cost, 10000.0);
+    }
+
+    #[test]
+    fn test_unmarked_footway_crossing_forbidden_with_dismount() {
+        // `crossing=unmarked` n'est pas `Footway::Crossing`, mais reste un
+        // `footway=crossing` : il ne doit pas être traversé en dismount.
+        let edge = EdgePoint {
+            footway_crossing: true,
+            bicycle: Some(crate::db::edge::Bicycle::Dismount),
+            highway: Some(crate::db::edge::Highway::Footway),
+            ..EdgePoint::default()
+        };
+        let cost = get_cost(FastOrSafe::Safe, &edge, true);
+        assert_eq!(cost, 10000.0);
+    }
+
+    #[test]
+    fn test_footway_crossing_keeps_penalty_without_dismount() {
+        let edge = EdgePoint {
+            footway: Some(crate::db::edge::Footway::Crossing),
+            footway_crossing: true,
+            highway: Some(crate::db::edge::Highway::Footway),
+            ..EdgePoint::default()
+        };
+        let cost = get_cost(FastOrSafe::Safe, &edge, true);
+        assert_eq!(cost, 50.0);
     }
 
     #[test]
