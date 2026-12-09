@@ -141,6 +141,10 @@ fn get_cycleway_cost(edge: &EdgePoint) -> Option<f64> {
     // Déterminer le type de cycleway et son coefficient
     let coefficient = if edge.highway == Some(Highway::Cycleway) {
         1.0
+    } else if edge.cyclestreet {
+        // Une cyclestreet est presque aussi confortable qu'une piste cyclable :
+        // le trafic motorisé y est limité et le vélo y est prioritaire.
+        1.05
     } else if has_cycleway_of_type(edge, &Cycleway::Track) {
         1.0
     } else if has_cycleway_of_type(edge, &Cycleway::Lane) {
@@ -173,18 +177,14 @@ fn get_cycleway_cost(edge: &EdgePoint) -> Option<f64> {
 
 fn get_local_road_cost(edge: &EdgePoint) -> Option<f64> {
     // Vérifier si c'est un local road et obtenir le coefficient
-    let coefficient = if edge.cyclestreet {
-        0.9
-    } else {
-        match edge.highway {
-            Some(Highway::Residential) | Some(Highway::LivingStreet) => 1.0,
-            Some(Highway::Unclassified) => 1.2,
-            Some(Highway::Service) => 1.2,
-            Some(Highway::Tertiary) => 1.3,
-            Some(Highway::Secondary) | Some(Highway::SecondaryLink) => 1.5,
-            Some(Highway::Primary) => 1.6,
-            _ => return None,
-        }
+    let coefficient = match edge.highway {
+        Some(Highway::Residential) | Some(Highway::LivingStreet) => 1.0,
+        Some(Highway::Unclassified) => 1.2,
+        Some(Highway::Service) => 1.2,
+        Some(Highway::Tertiary) => 1.3,
+        Some(Highway::Secondary) | Some(Highway::SecondaryLink) => 1.5,
+        Some(Highway::Primary) => 1.6,
+        _ => return None,
     };
 
     let mut base = 2.2;
@@ -368,6 +368,19 @@ mod tests {
         };
         let cost = get_cost(FastOrSafe::Safe, &edge, true);
         assert_eq!(cost, 20.0);
+    }
+
+    #[test]
+    fn test_cyclestreet_is_almost_cycleway() {
+        // Une cyclestreet n'est plus traitée comme une route locale : elle vaut
+        // presque autant qu'une piste cyclable.
+        let edge = EdgePoint {
+            cyclestreet: true,
+            highway: Some(crate::db::edge::Highway::Residential),
+            ..EdgePoint::default()
+        };
+        let cost = get_cost(FastOrSafe::Safe, &edge, true);
+        assert_eq!(cost, 1.05);
     }
 
     #[test]
