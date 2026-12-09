@@ -407,7 +407,15 @@ impl From<(ARc<Edge>, SourceOrTarget)> for EdgePoint {
         let parse_footway = |v: Option<&String>| -> Option<Footway> {
             match v {
                 Some(s) => match s.as_str() {
-                    "crossing" => Some(Footway::Crossing),
+                    // Un passage piéton non marqué (`crossing=unmarked`) ne doit
+                    // pas être compté comme un vrai crossing.
+                    "crossing" => {
+                        if get("crossing").map(|c| c.as_str()) == Some("unmarked") {
+                            None
+                        } else {
+                            Some(Footway::Crossing)
+                        }
+                    }
                     "sidewalk" => Some(Footway::Sidewalk),
                     _ => None,
                 },
