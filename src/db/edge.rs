@@ -111,9 +111,8 @@ pub struct EdgePoint {
     pub access: Option<Access>,
     pub cyclestreet: bool,
     pub footway: Option<Footway>,
-    /// Vrai si le way porte `footway=crossing`, même si `crossing=unmarked`
-    /// (auquel cas `footway` reste `None`).
-    pub footway_crossing: bool,
+    /// Vrai si le way porte `footway=crossing` et `crossing=unmarked`.
+    pub footway_crossing_unmarked: bool,
     pub tunnel: Option<Tunnel>,
     pub bridge: Option<bool>,
     pub oneway: Option<Oneway>,
@@ -159,7 +158,7 @@ impl Default for EdgePoint {
             access: None,
             cyclestreet: false,
             footway: None,
-            footway_crossing: false,
+            footway_crossing_unmarked: false,
             tunnel: None,
             bridge: None,
             oneway: None,
@@ -527,7 +526,8 @@ impl From<(ARc<Edge>, SourceOrTarget)> for EdgePoint {
             access: parse_access(get("access")),
             cyclestreet: get("cyclestreet") == Some(&"yes".to_string()),
             footway: parse_footway(get("footway")),
-            footway_crossing: get("footway").map(|f| f.as_str() == "crossing").unwrap_or(false),
+            footway_crossing_unmarked: get("footway").map(|f| f.as_str() == "crossing").unwrap_or(false)
+                && get("crossing").map(|c| c.as_str() == "unmarked").unwrap_or(false),
             tunnel: parse_tunnel(get("tunnel")),
             bridge: parse_bridge(get("bridge")),
             lcn: parse_lcn(get("lcn")),

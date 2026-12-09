@@ -258,9 +258,9 @@ fn get_cost(fast_or_safe: FastOrSafe, edge: &EdgePoint, allow_ferry: bool) -> f6
         return 10000.0;
     }
 
-    // Un passage piéton (`footway=crossing`) ne doit pas être traversé en
-    // `bicycle=dismount`, qu'il soit marqué ou non.
-    if edge.footway_crossing && edge.bicycle == Some(Bicycle::Dismount) {
+    // Un passage piéton non marqué (`footway=crossing` + `crossing=unmarked`)
+    // ne doit pas être traversé, même en `bicycle=dismount`.
+    if edge.footway_crossing_unmarked {
         return 10000.0;
     }
 
@@ -393,10 +393,9 @@ mod tests {
     }
 
     #[test]
-    fn test_footway_crossing_forbidden_even_with_dismount() {
+    fn test_unmarked_footway_crossing_forbidden_even_with_dismount() {
         let edge = EdgePoint {
-            footway: Some(crate::db::edge::Footway::Crossing),
-            footway_crossing: true,
+            footway_crossing_unmarked: true,
             bicycle: Some(crate::db::edge::Bicycle::Dismount),
             highway: Some(crate::db::edge::Highway::Footway),
             ..EdgePoint::default()
@@ -406,12 +405,23 @@ mod tests {
     }
 
     #[test]
-    fn test_unmarked_footway_crossing_forbidden_with_dismount() {
-        // `crossing=unmarked` n'est pas `Footway::Crossing`, mais reste un
-        // `footway=crossing` : il ne doit pas être traversé en dismount.
+    fn test_marked_footway_crossing_with_dismount_stays_traversable() {
+        // Seul un crossing non marqué est interdit ; un crossing marqué en
+        // dismount conserve le coût normal du dismount.
         let edge = EdgePoint {
-            footway_crossing: true,
+            footway: Some(crate::db::edge::Footway::Crossing),
             bicycle: Some(crate::db::edge::Bicycle::Dismount),
+            highway: Some(crate::db::edge::Highway::Footway),
+            ..EdgePoint::default()
+        };
+        let cost = get_cost(FastOrSafe::Safe, &edge, true);
+        assert_eq!(cost, 6.0);
+    }
+
+    #[test]
+    fn test_unmarked_footway_crossing_forbidden_without_dismount() {
+        let edge = EdgePoint {
+            footway_crossing_unmarked: true,
             highway: Some(crate::db::edge::Highway::Footway),
             ..EdgePoint::default()
         };
@@ -420,10 +430,9 @@ mod tests {
     }
 
     #[test]
-    fn test_footway_crossing_keeps_penalty_without_dismount() {
+    fn test_marked_footway_crossing_keeps_penalty_without_dismount() {
         let edge = EdgePoint {
             footway: Some(crate::db::edge::Footway::Crossing),
-            footway_crossing: true,
             highway: Some(crate::db::edge::Highway::Footway),
             ..EdgePoint::default()
         };
