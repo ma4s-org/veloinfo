@@ -49,6 +49,24 @@ machine est publiée.
 La couche des travaux n'est affichée qu'à partir du zoom 11 pour éviter de
 surcharger la carte de loin.
 
+## Impact sur les trajets à vélo
+
+Chaque travail porte un `impact` : `traffic` (voie de circulation touchée),
+`bike_path` (piste ou bande cyclable touchée), `blocked` (rue fermée),
+`parking` (stationnement seulement), `sidewalk` (trottoir seulement), `other`
+(autre impact sans effet vélo) ou `unknown` (la source ne permet pas de
+savoir).
+
+La carte et le calcul d'itinéraire ne retiennent que `traffic`, `bike_path`,
+`blocked` et `unknown`. Les travaux qui ne touchent que le stationnement ou un
+trottoir sont donc masqués, mais restent en base. Les sources sans information
+d'impact gardent `unknown` et restent affichées : on ne cache jamais un travail
+qu'on ne sait pas classer.
+
+L'information est déduite des champs d'impact de Montréal, Laval, Longueuil,
+Mont-Royal, Gatineau, Québec, Sherbrooke, Saguenay, Repentigny et Hampstead.
+Les autres sources restent en `unknown`.
+
 En production, le service Martin doit démarrer avec le fichier
 `martin/config.yaml` (`--config /config.yaml`). Ce fichier active le cache des
 tuiles (une heure) et fixe les bornes de la source `road_work`. Les URL des
@@ -57,6 +75,14 @@ change à chaque import : le navigateur et le CDN renouvellent donc leurs tuiles
 automatiquement. Martin 1.6 ne tient pas compte de cette version dans sa
 propre clé de cache ; après un import manuel, ses tuiles restent au plus une
 heure en mémoire (ou redémarrer Martin pour les voir immédiatement).
+
+Attention au cumul des deux caches : si le navigateur demande la nouvelle URL
+pendant que Martin a encore l'ancienne tuile en mémoire, il peut conserver
+cette ancienne tuile sous la nouvelle URL pendant 24 h. Après un import manuel,
+il faut donc redémarrer Martin **avant** de recharger la carte, ou vider le
+cache du navigateur. C'est ce qui explique des résultats différents selon le
+niveau de zoom : certaines tuiles ont été mises en cache avant l'import,
+d'autres après.
 
 En cas d'échec d'import d'une source, une Note est publiée sur le Fédivers
 (au plus une fois par six heures pour la même liste de sources). Elle reste

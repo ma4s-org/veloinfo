@@ -33,3 +33,4 @@ postgres:
         start_date: date
         end_date: date
         source: text
+        impact: text

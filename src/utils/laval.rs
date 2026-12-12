@@ -60,6 +60,37 @@ fn paths_to_geometry(paths: &Value) -> Option<Value> {
     }
 }
 
+/// Classe une entrave de Laval selon son effet sur les trajets à vélo.
+///
+/// La couche « entrave partielle » utilise `ENTRAVE = Stationnement` pour les
+/// travaux qui ne touchent que le stationnement, et `CIRCULATION` pour les
+/// pertes de voie ou les détours.
+fn laval_impact(attributes: &Value) -> &'static str {
+    let entrave = attributes
+        .get("ENTRAVE")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let circulation = attributes
+        .get("CIRCULATION")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+
+    if entrave == "Fermeture complète" {
+        return "blocked";
+    }
+    if matches!(
+        circulation,
+        "Perte de voies" | "Détour" | "Alternance avec signaleur" | "Contresens"
+    ) {
+        return "traffic";
+    }
+    if entrave == "Stationnement" {
+        return "parking";
+    }
+
+    "unknown"
+}
+
 /// Télécharge les entraves en cours de la Ville de Laval, les recale sur le
 /// réseau routier OSM et remplace les travaux précédemment importés pour cette
 /// source.
@@ -176,6 +207,7 @@ pub async fn fetch_laval_data(conn: &sqlx::Pool<Postgres>) {
             "properties": {
                 "veloinfo_start_date": start.format("%Y-%m-%d").to_string(),
                 "veloinfo_end_date": end.format("%Y-%m-%d").to_string(),
+                "veloinfo_impact": laval_impact(attributes),
             },
         }));
     }
@@ -234,5 +266,40 @@ mod tests {
         let paths = json!([[[-73.7, 45.6]]]);
 
         assert!(paths_to_geometry(&paths).is_none());
+    }
+
+    #[test]
+    fn classe_le_stationnement_comme_non_pertinent() {
+        let attributes = json!({"ENTRAVE": "Stationnement", "CIRCULATION": "Normale"});
+
+        assert_eq!(laval_impact(&attributes), "parking");
+    }
+
+    #[test]
+    fn classe_une_perte_de_voie_comme_trafic() {
+        let attributes = json!({"ENTRAVE": "Partielle", "CIRCULATION": "Perte de voies"});
+
+        assert_eq!(laval_impact(&attributes), "traffic");
+    }
+
+    #[test]
+    fn classe_une_rue_barree_comme_bloquee() {
+        let attributes = json!({"ENTRAVE": "Fermeture complète", "CIRCULATION": "Détour"});
+
+        assert_eq!(laval_impact(&attributes), "blocked");
+    }
+
+    #[test]
+    fn garde_inconnu_si_l_impact_n_est_pas_clair() {
+        let attributes = json!({"ENTRAVE": "Partielle", "CIRCULATION": "Normale"});
+
+        assert_eq!(laval_impact(&attributes), "unknown");
+    }
+
+    #[test]
+    fn une_perte_de_voie_prime_sur_le_stationnement() {
+        let attributes = json!({"ENTRAVE": "Stationnement", "CIRCULATION": "Perte de voies"});
+
+        assert_eq!(laval_impact(&attributes), "traffic");
     }
 }

@@ -30,6 +30,59 @@ fn local_date(properties: &serde_json::Map<String, Value>, key: &str) -> Option<
     )
 }
 
+/// Classe une entrave WZDX selon son effet sur les trajets à vélo.
+///
+/// Le flux décrit les voies une par une : une piste cyclable fermée est le
+/// signal le plus direct, suivi d'une rue fermée puis d'une voie de
+/// circulation fermée ou en alternance.
+fn quebec_impact(properties: &serde_json::Map<String, Value>) -> &'static str {
+    let mut bike_closed = false;
+    let mut lane_closed = false;
+    let mut lane_alternating = false;
+    let mut sidewalk_closed = false;
+
+    if let Some(lanes) = properties.get("lanes").and_then(Value::as_array) {
+        for lane in lanes {
+            let kind = lane.get("type").and_then(Value::as_str).unwrap_or("");
+            let status = lane.get("status").and_then(Value::as_str).unwrap_or("");
+            match (kind, status) {
+                ("bike-lane", "closed") => bike_closed = true,
+                ("lane", "closed") => lane_closed = true,
+                ("lane", "alternating-flow") => lane_alternating = true,
+                ("sidewalk", "closed") => sidewalk_closed = true,
+                _ => {}
+            }
+        }
+    }
+
+    if bike_closed {
+        return "bike_path";
+    }
+
+    let vehicle_impact = properties
+        .get("vehicle_impact")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+
+    if vehicle_impact == "all-lanes-closed" {
+        return "blocked";
+    }
+    if lane_closed
+        || lane_alternating
+        || matches!(vehicle_impact, "some-lanes-closed" | "alternating-one-way")
+    {
+        return "traffic";
+    }
+    if vehicle_impact == "all-lanes-open" {
+        if sidewalk_closed {
+            return "sidewalk";
+        }
+        return "other";
+    }
+
+    "unknown"
+}
+
 /// Télécharge les entraves en cours de la Ville de Québec, les recale sur le
 /// réseau routier OSM et remplace les travaux précédemment importés pour cette
 /// source.
@@ -116,6 +169,12 @@ pub async fn fetch_quebec_data(conn: &sqlx::Pool<Postgres>) {
             if let Some(end_date) = local_date(properties, "end_date") {
                 properties.insert("veloinfo_end_date".to_string(), Value::String(end_date));
             }
+
+            let impact = quebec_impact(properties);
+            properties.insert(
+                "veloinfo_impact".to_string(),
+                Value::String(impact.to_string()),
+            );
         }
     }
 
@@ -138,5 +197,65 @@ pub async fn fetch_quebec_data(conn: &sqlx::Pool<Postgres>) {
             inserted, works_count
         ),
         None => println!("Error replacing quebec road works"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn properties(value: Value) -> serde_json::Map<String, Value> {
+        value.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn classe_une_piste_cyclable_fermee() {
+        let properties = properties(json!({
+            "vehicle_impact": "some-lanes-closed",
+            "lanes": [
+                {"type": "bike-lane", "status": "closed"},
+                {"type": "lane", "status": "open"}
+            ]
+        }));
+
+        assert_eq!(quebec_impact(&properties), "bike_path");
+    }
+
+    #[test]
+    fn classe_une_voie_fermee_comme_trafic() {
+        let properties = properties(json!({
+            "vehicle_impact": "some-lanes-closed",
+            "lanes": [{"type": "lane", "status": "closed"}]
+        }));
+
+        assert_eq!(quebec_impact(&properties), "traffic");
+    }
+
+    #[test]
+    fn classe_une_rue_fermee_comme_bloquee() {
+        let properties = properties(json!({
+            "vehicle_impact": "all-lanes-closed",
+            "lanes": [{"type": "lane", "status": "closed"}]
+        }));
+
+        assert_eq!(quebec_impact(&properties), "blocked");
+    }
+
+    #[test]
+    fn classe_une_entrave_sans_voie_touchee_comme_autre() {
+        let properties = properties(json!({
+            "vehicle_impact": "all-lanes-open",
+            "lanes": [{"type": "lane", "status": "open"}]
+        }));
+
+        assert_eq!(quebec_impact(&properties), "other");
+    }
+
+    #[test]
+    fn garde_inconnu_si_le_flux_ne_dit_rien() {
+        let properties = properties(json!({}));
+
+        assert_eq!(quebec_impact(&properties), "unknown");
     }
 }

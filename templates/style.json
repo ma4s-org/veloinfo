@@ -3008,7 +3008,10 @@
       "type": "fill",
       "source": "road_work",
       "source-layer": "road_work",
-      "filter": ["match", ["geometry-type"], ["Polygon", "MultiPolygon"], true, false],
+      "filter": ["all",
+        ["match", ["geometry-type"], ["Polygon", "MultiPolygon"], true, false],
+        ["match", ["coalesce", ["get", "impact"], "unknown"], ["traffic", "bike_path", "blocked", "unknown"], true, false]
+      ],
       "maxzoom": 24,
       "minzoom": 11,
       "layout": {
@@ -3024,7 +3027,10 @@
       "type": "line",
       "source": "road_work",
       "source-layer": "road_work",
-      "filter": ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+      "filter": ["all",
+        ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+        ["match", ["coalesce", ["get", "impact"], "unknown"], ["traffic", "bike_path", "blocked", "unknown"], true, false]
+      ],
       "maxzoom": 24,
       "minzoom": 11,
       "layout": {
@@ -3041,7 +3047,10 @@
       "type": "circle",
       "source": "road_work",
       "source-layer": "road_work",
-      "filter": ["match", ["geometry-type"], ["Point"], true, false],
+      "filter": ["all",
+        ["match", ["geometry-type"], ["Point"], true, false],
+        ["match", ["coalesce", ["get", "impact"], "unknown"], ["traffic", "bike_path", "blocked", "unknown"], true, false]
+      ],
       "maxzoom": 24,
       "minzoom": 11,
       "layout": {

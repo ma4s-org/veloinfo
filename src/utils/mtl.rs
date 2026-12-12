@@ -24,6 +24,106 @@ fn montreal_date(value: &Value) -> Option<NaiveDate> {
         .map(|datetime| datetime.with_timezone(&Montreal).date_naive())
 }
 
+/// Vrai si un sous-impact (`sidewalk`, `bikePath`, ...) n'est pas `noImpact`.
+fn is_blocked(value: Option<&Value>) -> bool {
+    value
+        .and_then(|value| value.get("blockedType"))
+        .and_then(Value::as_str)
+        .map(|blocked| blocked != "noImpact")
+        .unwrap_or(false)
+}
+
+/// Classe un tronçon d'un permis montréalais.
+///
+/// L'ordre reflète ce qui compte pour un cycliste : une piste cyclable fermée
+/// prime sur une rue fermée, qui prime sur une voie de circulation, etc.
+fn section_impact(section: &Value) -> &'static str {
+    if is_blocked(section.get("bikePath")) {
+        return "bike_path";
+    }
+
+    match section.get("streetImpactType").and_then(Value::as_str) {
+        Some("blocked") => return "blocked",
+        Some("trafficLane") | Some("trafficLaneAndParkingLane") => return "traffic",
+        _ => {}
+    }
+
+    if is_blocked(section.get("sidewalk")) || is_blocked(section.get("backSidewalk")) {
+        return "sidewalk";
+    }
+
+    if section.get("streetImpactType").and_then(Value::as_str) == Some("parkingLane") {
+        return "parking";
+    }
+
+    "other"
+}
+
+fn impact_priority(impact: &str) -> u8 {
+    match impact {
+        "bike_path" => 5,
+        "blocked" => 4,
+        "traffic" => 3,
+        "sidewalk" => 2,
+        "parking" => 1,
+        _ => 0,
+    }
+}
+
+/// Renvoie l'impact global du permis et le détail par tronçon de rue.
+///
+/// Le détail sert à l'import SQL pour rattacher chaque ligne OSM à l'impact du
+/// tronçon correspondant. Si la source ne fournit pas le champ, on renvoie
+/// `unknown` pour ne pas masquer le travail.
+fn montreal_impacts(properties: &Value) -> (String, Vec<Value>) {
+    let sections = properties
+        .get("occupancyImpactImpactsOfSection")
+        .and_then(|value| match value {
+            Value::String(raw) => serde_json::from_str::<Vec<Value>>(raw).ok(),
+            Value::Array(values) => Some(values.clone()),
+            _ => None,
+        });
+
+    let Some(sections) = sections else {
+        return ("unknown".to_string(), Vec::new());
+    };
+
+    let mut summary = "other".to_string();
+    let mut details = Vec::new();
+
+    for section in &sections {
+        let impact = section_impact(section);
+        if impact == "other" {
+            continue;
+        }
+
+        if impact_priority(impact) > impact_priority(&summary) {
+            summary = impact.to_string();
+        }
+
+        let name = section
+            .pointer("/spatialAnalysis/name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let short = section
+            .pointer("/spatialAnalysis/shortName")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+
+        if !name.is_empty() || !short.is_empty() {
+            details.push(json!({
+                "name": name,
+                "short": short,
+                "impact": impact,
+            }));
+        }
+    }
+
+    (summary, details)
+}
+
 /// Télécharge les zones de travaux en cours de la Ville de Montréal, les
 /// découpe sur le réseau routier OSM et remplace les travaux précédemment
 /// importés pour cette source.
@@ -110,12 +210,16 @@ pub async fn fetch_montreal_data(conn: &sqlx::Pool<Postgres>) {
             }
         };
 
+        let (impact, impacts) = montreal_impacts(properties);
+
         features.push(json!({
             "type": "Feature",
             "geometry": geometry,
             "properties": {
                 "veloinfo_start_date": start.format("%Y-%m-%d").to_string(),
                 "veloinfo_end_date": end.format("%Y-%m-%d").to_string(),
+                "veloinfo_impact": impact,
+                "veloinfo_impacts": impacts,
             },
         }));
     }
@@ -158,5 +262,65 @@ mod tests {
     fn ignore_une_date_invalide() {
         assert_eq!(montreal_date(&json!("pas une date")), None);
         assert_eq!(montreal_date(&json!(null)), None);
+    }
+
+    #[test]
+    fn classe_les_impacts_par_troncon() {
+        let sections = json!([
+            {
+                "streetImpactType": "parkingLane",
+                "sidewalk": {"blockedType": "noImpact"},
+                "backSidewalk": {"blockedType": "noImpact"},
+                "bikePath": {"blockedType": "noImpact"},
+                "spatialAnalysis": {"name": "rue Atateken", "shortName": "Atateken"}
+            },
+            {
+                "streetImpactType": "noImpact",
+                "sidewalk": {"blockedType": "obstructed"},
+                "backSidewalk": {"blockedType": "noImpact"},
+                "bikePath": {"blockedType": "noImpact"},
+                "spatialAnalysis": {"name": "rue Ontario Est", "shortName": "Ontario"}
+            }
+        ]);
+        let properties = json!({
+            "occupancyImpactImpactsOfSection": sections.to_string(),
+        });
+
+        let (summary, details) = montreal_impacts(&properties);
+
+        assert_eq!(summary, "sidewalk");
+        assert_eq!(details.len(), 2);
+        assert_eq!(details[0]["impact"], "parking");
+        assert_eq!(details[1]["impact"], "sidewalk");
+    }
+
+    #[test]
+    fn une_piste_cyclable_fermee_prime_sur_la_voie() {
+        let section = json!({
+            "streetImpactType": "trafficLane",
+            "sidewalk": {"blockedType": "noImpact"},
+            "bikePath": {"blockedType": "closed"}
+        });
+
+        assert_eq!(section_impact(&section), "bike_path");
+    }
+
+    #[test]
+    fn classe_une_voie_de_circulation() {
+        let section = json!({
+            "streetImpactType": "trafficLaneAndParkingLane",
+            "sidewalk": {"blockedType": "noImpact"},
+            "bikePath": {"blockedType": "noImpact"}
+        });
+
+        assert_eq!(section_impact(&section), "traffic");
+    }
+
+    #[test]
+    fn impact_inconnu_si_le_champ_manque() {
+        let (summary, details) = montreal_impacts(&json!({}));
+
+        assert_eq!(summary, "unknown");
+        assert!(details.is_empty());
     }
 }

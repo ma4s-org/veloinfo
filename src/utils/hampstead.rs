@@ -17,6 +17,17 @@ const QUERY_URL: &str = "https://services1.arcgis.com/IP2j0oTRjMlb9KsM/arcgis/re
 
 const SOURCE: &str = "hampstead";
 
+/// Classe un tronçon de Hampstead selon son effet sur les trajets à vélo.
+///
+/// `Travaux` vaut 1 pour une rue fermée et 3 pour une entrave.
+fn hampstead_impact(properties: &Value) -> &'static str {
+    match properties.get("Travaux").and_then(Value::as_i64) {
+        Some(1) => "blocked",
+        Some(3) => "traffic",
+        _ => "unknown",
+    }
+}
+
 fn parse_date(value: Option<&Value>) -> Option<NaiveDate> {
     let value = value?;
 
@@ -134,6 +145,7 @@ pub async fn fetch_hampstead_data(conn: &sqlx::Pool<Postgres>) {
             "properties": {
                 "veloinfo_start_date": start.format("%Y-%m-%d").to_string(),
                 "veloinfo_end_date": end.format("%Y-%m-%d").to_string(),
+                "veloinfo_impact": hampstead_impact(properties),
             },
         }));
     }
@@ -178,5 +190,20 @@ mod tests {
             "type": "Point",
             "coordinates": [-73.65, 45.48]
         })));
+    }
+
+    #[test]
+    fn classe_une_rue_fermee_comme_bloquee() {
+        assert_eq!(hampstead_impact(&json!({"Travaux": 1})), "blocked");
+    }
+
+    #[test]
+    fn classe_une_entrave_comme_trafic() {
+        assert_eq!(hampstead_impact(&json!({"Travaux": 3})), "traffic");
+    }
+
+    #[test]
+    fn garde_inconnu_si_le_code_est_absent() {
+        assert_eq!(hampstead_impact(&json!({})), "unknown");
     }
 }

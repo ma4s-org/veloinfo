@@ -11,6 +11,17 @@ const QUERY_URL: &str = "https://services3.arcgis.com/qsNXG7LzoUbR4c1C/arcgis/re
 
 const SOURCE: &str = "sherbrooke";
 
+/// Classe un travail de Sherbrooke selon son effet sur les trajets à vélo.
+fn sherbrooke_impact(properties: &Value) -> &'static str {
+    match properties.get("CIRCULATION").and_then(Value::as_str) {
+        Some("Route fermée") => "blocked",
+        Some("Circulation en alternance") | Some("Ralentissement à prévoir") => "traffic",
+        Some("Trottoir ou voie cyclable fermé") => "bike_path",
+        Some("Aucun impact sur la circulation") => "other",
+        _ => "unknown",
+    }
+}
+
 /// Télécharge les travaux en cours de Sherbrooke et remplace les travaux
 /// précédemment importés pour cette source.
 pub async fn fetch_sherbrooke_data(conn: &sqlx::Pool<Postgres>) {
@@ -116,6 +127,7 @@ pub async fn fetch_sherbrooke_data(conn: &sqlx::Pool<Postgres>) {
             "properties": {
                 "veloinfo_start_date": start.format("%Y-%m-%d").to_string(),
                 "veloinfo_end_date": end.format("%Y-%m-%d").to_string(),
+                "veloinfo_impact": sherbrooke_impact(properties),
             },
         }));
     }
@@ -139,5 +151,42 @@ pub async fn fetch_sherbrooke_data(conn: &sqlx::Pool<Postgres>) {
             inserted, works_count, skipped
         ),
         None => println!("Error replacing sherbrooke road works"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classe_une_rue_fermee_comme_bloquee() {
+        assert_eq!(
+            sherbrooke_impact(&json!({"CIRCULATION": "Route fermée"})),
+            "blocked"
+        );
+    }
+
+    #[test]
+    fn classe_une_alternance_comme_trafic() {
+        assert_eq!(
+            sherbrooke_impact(&json!({"CIRCULATION": "Circulation en alternance"})),
+            "traffic"
+        );
+    }
+
+    #[test]
+    fn classe_une_voie_cyclable_fermee_comme_piste() {
+        assert_eq!(
+            sherbrooke_impact(&json!({"CIRCULATION": "Trottoir ou voie cyclable fermé"})),
+            "bike_path"
+        );
+    }
+
+    #[test]
+    fn classe_aucun_impact_comme_autre() {
+        assert_eq!(
+            sherbrooke_impact(&json!({"CIRCULATION": "Aucun impact sur la circulation"})),
+            "other"
+        );
     }
 }

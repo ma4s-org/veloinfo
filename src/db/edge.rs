@@ -596,6 +596,7 @@ impl EdgePoint {
                 (GeometryType(rw.geom) = 'POINT' AND ST_DWithin(e.geom, rw.geom, 20))
                 OR (GeometryType(rw.geom) <> 'POINT' AND ST_Intersects(e.geom, rw.geom))
             )
+            AND rw.impact IN ('traffic', 'bike_path', 'blocked', 'unknown')
             left join report r on ST_Intersects(e.geom, r.geom) and r.enabled = true
             left join city_snow csnow on csnow.city_name = e.city_name
         WHERE (e.source = $1 or e.target = $1)
@@ -1041,6 +1042,7 @@ impl Edge {
                 (GeometryType(rw.geom) = 'POINT' AND ST_DWithin(e.geom, rw.geom, 20))
                 OR (GeometryType(rw.geom) <> 'POINT' AND ST_Intersects(e.geom, rw.geom))
             )
+                AND rw.impact IN ('traffic', 'bike_path', 'blocked', 'unknown')
                 left join report r on ST_Intersects(e.geom, r.geom) and r.enabled = true
                 left join city_snow csnow on csnow.city_name = e.city_name
             WHERE e.source = $1 or e.target = $1"#,
@@ -1090,6 +1092,7 @@ impl Edge {
                 (GeometryType(rw.geom) = 'POINT' AND ST_DWithin(e.geom, rw.geom, 20))
                 OR (GeometryType(rw.geom) <> 'POINT' AND ST_Intersects(e.geom, rw.geom))
             )
+            AND rw.impact IN ('traffic', 'bike_path', 'blocked', 'unknown')
             left join report r on ST_Intersects(e.geom, r.geom) and r.enabled = true
             left join city_snow csnow on csnow.city_name = e.city_name
             WHERE e.city_name = $1"#,

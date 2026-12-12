@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 use std::time::Duration as StdDuration;
 
 use super::road_work_import::{
-    local_today, millis_to_date, replace_road_works, to_time_date,
+    local_today, millis_to_date, opatech_impact, replace_road_works, to_time_date,
 };
 
 // Plateforme OPA de la Ville de Gatineau.
@@ -238,6 +238,7 @@ pub async fn fetch_gatineau_data(conn: &sqlx::Pool<Postgres>) {
             "properties": {
                 "veloinfo_start_date": start.format("%Y-%m-%d").to_string(),
                 "veloinfo_end_date": end.format("%Y-%m-%d").to_string(),
+                "veloinfo_impact": opatech_impact(project_data),
             },
         }));
     }

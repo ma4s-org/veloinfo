@@ -13,6 +13,60 @@ const EVENTS_URL: &str = "https://info-travaux.ville.repentigny.qc.ca/api/events
 
 const SOURCE: &str = "repentigny";
 
+/// Classe un événement Open511 selon son effet sur les trajets à vélo.
+fn repentigny_impact(event: &Value) -> &'static str {
+    let Some(roads) = event.get("roads").and_then(Value::as_array) else {
+        return "unknown";
+    };
+
+    let mut bike_closed = false;
+    let mut road_closed = false;
+    let mut some_lanes_closed = false;
+    let mut all_open = true;
+
+    for road in roads {
+        let name = road
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_lowercase();
+        let state = road.get("state").and_then(Value::as_str).unwrap_or("");
+        let is_bike = name.contains("cyclable")
+            || name.contains("piste")
+            || name.contains("vélo")
+            || name.contains("velo");
+
+        if state == "CLOSED" {
+            if is_bike {
+                bike_closed = true;
+            } else {
+                road_closed = true;
+            }
+        }
+        if state == "SOME_LANES_CLOSED" {
+            some_lanes_closed = true;
+        }
+        if state != "ALL_LANES_OPEN" {
+            all_open = false;
+        }
+    }
+
+    if bike_closed {
+        return "bike_path";
+    }
+    if road_closed {
+        return "blocked";
+    }
+    if some_lanes_closed {
+        return "traffic";
+    }
+    if !roads.is_empty() && all_open {
+        return "other";
+    }
+
+    "unknown"
+}
+
 fn parse_datetime(text: &str) -> Option<NaiveDate> {
     if let Ok(datetime) = DateTime::parse_from_rfc3339(text) {
         return Some(datetime.date_naive());
@@ -132,6 +186,7 @@ pub async fn fetch_repentigny_data(conn: &sqlx::Pool<Postgres>) {
             "properties": {
                 "veloinfo_start_date": start.format("%Y-%m-%d").to_string(),
                 "veloinfo_end_date": end.format("%Y-%m-%d").to_string(),
+                "veloinfo_impact": repentigny_impact(event),
             },
         }));
     }
@@ -169,5 +224,41 @@ mod tests {
 
         assert_eq!(start, NaiveDate::from_ymd_opt(2026, 10, 5).unwrap());
         assert_eq!(end, NaiveDate::from_ymd_opt(2026, 11, 20).unwrap());
+    }
+
+    #[test]
+    fn classe_une_piste_cyclable_fermee() {
+        let event = json!({
+            "roads": [{"name": "Voie cyclable", "state": "CLOSED"}]
+        });
+
+        assert_eq!(repentigny_impact(&event), "bike_path");
+    }
+
+    #[test]
+    fn classe_une_rue_fermee_comme_bloquee() {
+        let event = json!({
+            "roads": [{"name": "Boulevard Pierre-Le Gardeur", "state": "CLOSED"}]
+        });
+
+        assert_eq!(repentigny_impact(&event), "blocked");
+    }
+
+    #[test]
+    fn classe_une_fermeture_partielle_comme_trafic() {
+        let event = json!({
+            "roads": [{"name": "Boulevard Brien", "state": "SOME_LANES_CLOSED"}]
+        });
+
+        assert_eq!(repentigny_impact(&event), "traffic");
+    }
+
+    #[test]
+    fn classe_une_route_ouverte_comme_autre() {
+        let event = json!({
+            "roads": [{"name": "Boulevard Brien", "state": "ALL_LANES_OPEN"}]
+        });
+
+        assert_eq!(repentigny_impact(&event), "other");
     }
 }

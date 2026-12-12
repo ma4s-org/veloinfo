@@ -11,6 +11,17 @@ const GEOJSON_URL: &str = "https://www.donneesquebec.ca/recherche/dataset/221d14
 
 const SOURCE: &str = "saguenay";
 
+/// Classe un chantier de Saguenay selon son effet sur les trajets à vélo.
+fn saguenay_impact(properties: &Value) -> &'static str {
+    match properties.get("etat").and_then(Value::as_str) {
+        Some("Fermeture complète") => "blocked",
+        Some("Circulation en alternance avec feu ou signaleur")
+        | Some("Restriction de voies")
+        | Some("Circulation locale") => "traffic",
+        _ => "unknown",
+    }
+}
+
 fn parse_date(value: &Value) -> Option<NaiveDate> {
     let text = value.as_str()?;
 
@@ -121,6 +132,7 @@ pub async fn fetch_saguenay_data(conn: &sqlx::Pool<Postgres>) {
             "properties": {
                 "veloinfo_start_date": start.format("%Y-%m-%d").to_string(),
                 "veloinfo_end_date": end.format("%Y-%m-%d").to_string(),
+                "veloinfo_impact": saguenay_impact(properties),
             },
         }));
     }
@@ -164,6 +176,30 @@ mod tests {
         assert_eq!(
             parse_date(&json!("2026-10-05T07:00:00")),
             NaiveDate::from_ymd_opt(2026, 10, 5)
+        );
+    }
+
+    #[test]
+    fn classe_une_fermeture_complete_comme_bloquee() {
+        assert_eq!(
+            saguenay_impact(&json!({"etat": "Fermeture complète"})),
+            "blocked"
+        );
+    }
+
+    #[test]
+    fn classe_une_alternance_comme_trafic() {
+        assert_eq!(
+            saguenay_impact(&json!({"etat": "Circulation en alternance avec feu ou signaleur"})),
+            "traffic"
+        );
+    }
+
+    #[test]
+    fn garde_inconnu_si_l_etat_n_est_pas_reconnu() {
+        assert_eq!(
+            saguenay_impact(&json!({"etat": "Activité diverse"})),
+            "unknown"
         );
     }
 }

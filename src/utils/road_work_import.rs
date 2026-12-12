@@ -25,12 +25,56 @@ pub fn to_time_date(date: NaiveDate) -> Option<Date> {
     Date::from_calendar_date(date.year(), month, date.day() as u8).ok()
 }
 
+/// Déduit l'impact sur les trajets à vélo d'un projet Opatech.
+///
+/// Les codes de `informations.trafficImpact.value` sont ceux d'Opatech :
+/// 1 = fermeture complète, 2 = entrave partielle, 3 = circulation locale,
+/// 4 = modification de stationnement, 5 = détour, 6 = signaleurs,
+/// 10 = réduction de vitesse, 11 = fermeture de trottoir,
+/// 12 = fermeture de piste cyclable.
+pub fn opatech_impact(project_data: &Value) -> &'static str {
+    let selected: Vec<&str> = project_data
+        .pointer("/informations/trafficImpact/value")
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter(|value| value.get("status").and_then(Value::as_bool).unwrap_or(false))
+                .filter_map(|value| value.get("value").and_then(Value::as_str))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    if selected.contains(&"12") {
+        return "bike_path";
+    }
+    if selected.contains(&"1") {
+        return "blocked";
+    }
+    if selected
+        .iter()
+        .any(|value| matches!(*value, "2" | "3" | "5" | "6" | "10"))
+    {
+        return "traffic";
+    }
+    if selected.contains(&"4") {
+        return "parking";
+    }
+    if selected.contains(&"11") {
+        return "sidewalk";
+    }
+    if selected.is_empty() {
+        return "unknown";
+    }
+    "other"
+}
+
 /// Insère des travaux sans les recaler sur le réseau OSM.
 ///
 /// Utile pour les sources qui fournissent des points (une entrave localisée)
 /// ou des lignes déjà alignées sur le réseau routier.
 pub const INSERT_RAW_SQL: &str = r#"
-INSERT INTO road_work (geom, start_date, end_date, source)
+INSERT INTO road_work (geom, start_date, end_date, source, impact)
 SELECT
     ST_Transform(ST_SetSRID(ST_GeomFromGeoJSON(feature->'geometry'), 4326), 3857),
     COALESCE(
@@ -41,7 +85,11 @@ SELECT
         NULLIF(feature->'properties'->>'veloinfo_end_date', '')::date,
         $2::date
     ),
-    $3
+    $3,
+    COALESCE(
+        NULLIF(feature->'properties'->>'veloinfo_impact', ''),
+        'unknown'
+    )
 FROM json_array_elements(($1::json)->'features') AS feature
 WHERE feature->'geometry' IS NOT NULL
 "#;
@@ -65,6 +113,15 @@ WITH work_raw AS (
             NULLIF(feature->'properties'->>'veloinfo_end_date', '')::date,
             $2::date
         ) AS end_date,
+        COALESCE(
+            NULLIF(feature->'properties'->>'veloinfo_impact', ''),
+            'unknown'
+        ) AS impact,
+        CASE
+            WHEN jsonb_typeof((feature->'properties'->'veloinfo_impacts')::jsonb) = 'array'
+            THEN (feature->'properties'->'veloinfo_impacts')::jsonb
+            ELSE '[]'::jsonb
+        END AS impacts,
         ST_Transform(ST_SetSRID(ST_GeomFromGeoJSON(feature->'geometry'), 4326), 3857) AS geom
     FROM json_array_elements(($1::json)->'features') AS feature
     WHERE feature->'geometry' IS NOT NULL
@@ -74,11 +131,19 @@ work_valid AS (
         oid,
         start_date,
         end_date,
+        impact,
+        impacts,
         ST_CollectionExtract(ST_MakeValid(geom), 3) AS geom
     FROM work_raw
 ),
 work_poly AS (
-    SELECT oid, start_date, end_date, (ST_Dump(geom)).geom AS geom
+    SELECT
+        oid,
+        start_date,
+        end_date,
+        impact,
+        impacts,
+        (ST_Dump(geom)).geom AS geom
     FROM work_valid
     WHERE NOT ST_IsEmpty(geom)
 ),
@@ -88,10 +153,12 @@ work_extent AS (
 roads AS (
     SELECT DISTINCT ON (way_id, geom)
         way_id,
+        road_name,
         geom
     FROM (
         SELECT
             t.way_id,
+            t.name AS road_name,
             t.geom
         FROM transportation AS t, work_extent AS e
         WHERE t.highway IN (
@@ -109,6 +176,7 @@ roads AS (
         -- aussi être découpé sur cette piste.
         SELECT
             aw.way_id,
+            aw.tags->>'name' AS road_name,
             aw.geom
         FROM all_way AS aw, work_extent AS e
         WHERE aw.geom && e.geom
@@ -128,6 +196,9 @@ clipped AS (
         w.oid,
         w.start_date,
         w.end_date,
+        w.impact,
+        w.impacts,
+        r.road_name,
         (ST_Dump(ST_CollectionExtract(
             ST_MakeValid(ST_Intersection(
                 ST_MakeValid(r.geom),
@@ -141,14 +212,37 @@ clipped AS (
         AND ST_DWithin(r.geom, w.geom, 8)
 ),
 lines AS (
-    SELECT DISTINCT ON (oid, geom)
-        oid,
-        start_date,
-        end_date,
-        geom
-    FROM clipped
-    WHERE GeometryType(geom) = 'LINESTRING'
-      AND ST_Length(geom) > 1
+    SELECT DISTINCT ON (c.oid, c.geom)
+        c.oid,
+        c.start_date,
+        c.end_date,
+        c.geom,
+        COALESCE(m.impact, c.impact) AS impact
+    FROM clipped AS c
+    LEFT JOIN LATERAL (
+        -- Les impacts de Montréal sont donnés par tronçon de rue. On associe
+        -- le tronçon OSM au nom de rue du tronçon source ; si aucun nom ne
+        -- correspond, on garde l'impact global du permis.
+        SELECT i->>'impact' AS impact
+        FROM jsonb_array_elements(c.impacts) AS i
+        WHERE btrim(COALESCE(i->>'short', '')) <> ''
+          AND (
+              lower(btrim(COALESCE(i->>'name', ''))) = lower(btrim(COALESCE(c.road_name, '')))
+              OR lower(btrim(COALESCE(i->>'short', ''))) = lower(btrim(COALESCE(c.road_name, '')))
+              OR lower(btrim(COALESCE(c.road_name, ''))) LIKE '%' || lower(btrim(i->>'short')) || '%'
+          )
+        ORDER BY CASE i->>'impact'
+            WHEN 'bike_path' THEN 5
+            WHEN 'blocked' THEN 4
+            WHEN 'traffic' THEN 3
+            WHEN 'sidewalk' THEN 2
+            WHEN 'parking' THEN 1
+            ELSE 0
+        END DESC
+        LIMIT 1
+    ) AS m ON true
+    WHERE GeometryType(c.geom) = 'LINESTRING'
+      AND ST_Length(c.geom) > 1
 ),
 line_oids AS (
     SELECT DISTINCT oid FROM lines
@@ -158,14 +252,15 @@ fallbacks AS (
         w.oid,
         w.start_date,
         w.end_date,
+        w.impact,
         w.geom
     FROM work_poly AS w
     WHERE NOT EXISTS (SELECT 1 FROM line_oids AS l WHERE l.oid = w.oid)
 )
-INSERT INTO road_work (geom, start_date, end_date, source)
-SELECT geom, start_date, end_date, $3 FROM lines
+INSERT INTO road_work (geom, start_date, end_date, source, impact)
+SELECT geom, start_date, end_date, $3, impact FROM lines
 UNION ALL
-SELECT geom, start_date, end_date, $3 FROM fallbacks
+SELECT geom, start_date, end_date, $3, impact FROM fallbacks
 "#;
 
 /// Remplace les travaux d'une source par ceux de la FeatureCollection fournie,
@@ -281,7 +376,8 @@ pub async fn replace_raw_road_works(
 ///
 /// Les dates de début et de fin sont lues dans les propriétés
 /// `veloinfo_start_date` et `veloinfo_end_date` (format `AAAA-MM-JJ`). Si elles
-/// sont absentes, la date passée en paramètre est utilisée.
+/// sont absentes, la date passée en paramètre est utilisée. L'impact vélo est
+/// lu dans `veloinfo_impact` ; il vaut `unknown` s'il est absent.
 pub const INSERT_SNAPPED_SQL: &str = r#"
 WITH work_raw AS (
     SELECT
@@ -294,6 +390,10 @@ WITH work_raw AS (
             NULLIF(feature->'properties'->>'veloinfo_end_date', '')::date,
             $2::date
         ) AS end_date,
+        COALESCE(
+            NULLIF(feature->'properties'->>'veloinfo_impact', ''),
+            'unknown'
+        ) AS impact,
         ST_Transform(ST_SetSRID(ST_GeomFromGeoJSON(feature->'geometry'), 4326), 3857) AS geom
     FROM json_array_elements(($1::json)->'features') AS feature
     WHERE feature->'geometry' IS NOT NULL
@@ -403,7 +503,7 @@ final AS (
     LEFT JOIN unioned AS u
         ON u.oid = w.oid AND ST_Equals(u.work_geom, w.geom)
 )
-INSERT INTO road_work (geom, start_date, end_date, source)
+INSERT INTO road_work (geom, start_date, end_date, source, impact)
 SELECT
     CASE
         WHEN snapped_geom IS NULL OR ST_Length(snapped_geom) < 0.6 * ST_Length(work_geom)
@@ -412,7 +512,8 @@ SELECT
     END,
     r.start_date,
     r.end_date,
-    $3
+    $3,
+    r.impact
 FROM final AS f
 JOIN work_raw AS r ON r.oid = f.oid
 "#;
@@ -468,5 +569,48 @@ pub async fn replace_road_works(
             println!("Error committing {} road works: {}", source, e);
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn classe_une_fermeture_de_piste_cyclable() {
+        let project = json!({
+            "informations": {
+                "trafficImpact": {
+                    "value": [
+                        {"value": "12", "status": true},
+                        {"value": "4", "status": true}
+                    ]
+                }
+            }
+        });
+
+        assert_eq!(opatech_impact(&project), "bike_path");
+    }
+
+    #[test]
+    fn classe_le_stationnement_comme_non_pertinent() {
+        let project = json!({
+            "informations": {
+                "trafficImpact": {
+                    "value": [
+                        {"value": "4", "status": true},
+                        {"value": "11", "status": false}
+                    ]
+                }
+            }
+        });
+
+        assert_eq!(opatech_impact(&project), "parking");
+    }
+
+    #[test]
+    fn garde_inconnu_sans_impact() {
+        assert_eq!(opatech_impact(&json!({})), "unknown");
     }
 }

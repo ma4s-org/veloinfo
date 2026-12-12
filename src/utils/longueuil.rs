@@ -11,6 +11,58 @@ const QUERY_URL: &str = "https://geomatique.longueuil.quebec/public/rest/service
 
 const SOURCE: &str = "longueuil";
 
+/// Classe une entrave de Longueuil selon son effet sur les trajets à vélo.
+///
+/// `REPERCUSSIONS_ENTRAVE` est une liste séparée par des virgules. On retient
+/// l'impact le plus fort pour un cycliste.
+fn longueuil_impact(properties: &Value) -> &'static str {
+    let raw = match properties
+        .get("REPERCUSSIONS_ENTRAVE")
+        .and_then(Value::as_str)
+    {
+        Some(raw) if !raw.trim().is_empty() => raw,
+        _ => return "unknown",
+    };
+    let values: Vec<&str> = raw
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .collect();
+
+    if values.contains(&"Trottoirs_Liens_Cyclable_Inacces") {
+        return "bike_path";
+    }
+    if values.contains(&"Fermeture_Complete") {
+        return "blocked";
+    }
+    if values.contains(&"Circ_Deviee_Alternance") {
+        return "traffic";
+    }
+    if values.contains(&"Autre") || values.contains(&"Sentier_Ferme") {
+        return "unknown";
+    }
+    if values.contains(&"Retrait_Temporaire_Stationnement") {
+        return "parking";
+    }
+    if values.is_empty() {
+        return "unknown";
+    }
+    if values.iter().all(|value| {
+        matches!(
+            *value,
+            "Aucune"
+                | "Aire_Jeux_Ferme"
+                | "Terrains_Sportifs_Ferme"
+                | "Batiment_Ferme"
+                | "Jeux_Eau_Ferme"
+        )
+    }) {
+        return "other";
+    }
+
+    "unknown"
+}
+
 /// Télécharge les zones d'entraves en cours de Longueuil, les découpe sur le
 /// réseau routier OSM et remplace les travaux précédemment importés.
 pub async fn fetch_longueuil_data(conn: &sqlx::Pool<Postgres>) {
@@ -119,6 +171,7 @@ pub async fn fetch_longueuil_data(conn: &sqlx::Pool<Postgres>) {
             "properties": {
                 "veloinfo_start_date": start.format("%Y-%m-%d").to_string(),
                 "veloinfo_end_date": end.format("%Y-%m-%d").to_string(),
+                "veloinfo_impact": longueuil_impact(properties),
             },
         }));
     }
@@ -142,5 +195,74 @@ pub async fn fetch_longueuil_data(conn: &sqlx::Pool<Postgres>) {
             works_count, skipped
         ),
         None => println!("Error replacing longueuil road works"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classe_le_stationnement_seul_comme_non_pertinent() {
+        let properties = json!({
+            "REPERCUSSIONS_ENTRAVE": "Retrait_Temporaire_Stationnement",
+        });
+
+        assert_eq!(longueuil_impact(&properties), "parking");
+    }
+
+    #[test]
+    fn classe_un_lien_cyclable_comme_piste() {
+        let properties = json!({
+            "REPERCUSSIONS_ENTRAVE": "Trottoirs_Liens_Cyclable_Inacces",
+        });
+
+        assert_eq!(longueuil_impact(&properties), "bike_path");
+    }
+
+    #[test]
+    fn classe_une_circulation_deviee_comme_trafic() {
+        let properties = json!({
+            "REPERCUSSIONS_ENTRAVE": "Circ_Deviee_Alternance",
+        });
+
+        assert_eq!(longueuil_impact(&properties), "traffic");
+    }
+
+    #[test]
+    fn classe_une_fermeture_comme_bloquee() {
+        let properties = json!({
+            "REPERCUSSIONS_ENTRAVE": "Fermeture_Complete,Circ_Deviee_Alternance",
+        });
+
+        assert_eq!(longueuil_impact(&properties), "blocked");
+    }
+
+    #[test]
+    fn classe_aucune_repercussion_comme_autre() {
+        let properties = json!({"REPERCUSSIONS_ENTRAVE": "Aucune"});
+
+        assert_eq!(longueuil_impact(&properties), "other");
+    }
+
+    #[test]
+    fn garde_inconnu_si_la_repercussion_manque() {
+        assert_eq!(longueuil_impact(&json!({})), "unknown");
+    }
+
+    #[test]
+    fn garde_inconnu_si_une_autre_repercussion_est_presente() {
+        let properties = json!({
+            "REPERCUSSIONS_ENTRAVE": "Retrait_Temporaire_Stationnement,Autre",
+        });
+
+        assert_eq!(longueuil_impact(&properties), "unknown");
+    }
+
+    #[test]
+    fn garde_inconnu_pour_un_sentier_ferme() {
+        let properties = json!({"REPERCUSSIONS_ENTRAVE": "Sentier_Ferme"});
+
+        assert_eq!(longueuil_impact(&properties), "unknown");
     }
 }
