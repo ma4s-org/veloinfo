@@ -678,7 +678,7 @@ pub async fn usage_track(
     StatusCode::NO_CONTENT
 }
 
-/// Renvoie les sessions et les compteurs affichés sur `/usage`.
+/// Renvoie les sessions et les compteurs affichés sur `/stats`.
 #[axum::debug_handler]
 pub async fn usage_sessions(
     State(state): State<VeloinfoState>,
@@ -945,11 +945,11 @@ pub async fn usage_traffic(
 
 /// Enregistre une demande d'itinéraire depuis le calcul WebSocket.
 ///
-/// Le navigateur envoie normalement `/usage/route` avant d'ouvrir le
+/// Le navigateur envoie normalement `/stats/route` avant d'ouvrir le
 /// WebSocket. Ce filet de sécurité couvre les clients qui exécutent encore une
 /// version en cache du JavaScript (le service worker peut conserver d'anciens
 /// custom elements) ou qui ouvrent directement un lien d'itinéraire : le
-/// calcul est quand même compté dans `/usage`.
+/// calcul est quand même compté dans `/stats`.
 ///
 /// `route_id` et `session_id` proviennent du suivi navigateur lorsqu'il est
 /// disponible. Sans session, l'itinéraire est tout de même conservé. La
@@ -975,8 +975,8 @@ pub async fn record_route_request(
         return Ok(());
     };
 
-    // Une version déjà déployée du JavaScript envoie `/usage/route` mais
-    // n'ajoute pas encore l'identifiant au WebSocket. On reconnaît cette
+    // Une version en cache du JavaScript demande le suivi à l'ancienne adresse
+    // mais n'ajoute pas encore l'identifiant au WebSocket. On reconnaît cette
     // demande grâce aux coordonnées arrondies et à l'heure récente pour ne pas
     // la compter deux fois. Le filtre de session protège les clients récents.
     let existing = sqlx::query_scalar::<_, Uuid>(

@@ -390,21 +390,21 @@ async fn main() {
         .route("/health-check", get(|| async { "ok" }))
         .route("/version", get(version))
         // Statistiques d'usage internes (remplace Matomo)
-        .route("/usage", get(usage::usage_page))
-        .route("/usage/track", post(usage::usage_track))
-        .route("/usage/sessions", get(usage::usage_sessions))
+        .route("/stats", get(usage::usage_page))
+        .route("/stats/track", post(usage::usage_track))
+        .route("/stats/sessions", get(usage::usage_sessions))
         .route(
-            "/usage/sessions/{id}/visitor",
+            "/stats/sessions/{id}/visitor",
             get(usage::usage_visitor_sessions),
         )
-        .route("/usage/traffic", get(usage::usage_traffic))
-        .route("/usage/route", post(usage::usage_route_track))
-        .route("/usage/routes", get(usage::usage_routes))
+        .route("/stats/traffic", get(usage::usage_traffic))
+        .route("/stats/route", post(usage::usage_route_track))
+        .route("/stats/routes", get(usage::usage_routes))
         .route(
-            "/usage/routes/{id}/geometry",
+            "/stats/routes/{id}/geometry",
             get(usage::usage_route_geometry),
         )
-        .route("/usage/contributions", get(usage::usage_contributions))
+        .route("/stats/contributions", get(usage::usage_contributions))
         // ActivityPub / Fédivers
         .route("/.well-known/webfinger", get(activity_pub::webfinger))
         .route("/ap/actor", get(activity_pub::actor))

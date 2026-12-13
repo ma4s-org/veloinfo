@@ -98,9 +98,9 @@ cargo run -- --fetch-road-work [montreal|westmount|quebec|laval|levis|dorval|ham
 # Statistiques d'usage
 
 Matomo n'est plus nécessaire : le suivi est intégré à l'application et le
-tableau de bord est disponible publiquement à `/usage`.
+tableau de bord est disponible publiquement à `/stats`.
 
-Le navigateur envoie une activité à `/usage/track`. Le suivi reste volontairement
+Le navigateur envoie une activité à `/stats/track`. Le suivi reste volontairement
 minimal et sans donnée personnelle :
 
 * identifiant de session aléatoire conservé dans `localStorage`, partagé entre
@@ -117,19 +117,19 @@ Ni l'adresse IP ni aucune donnée personnelle ne sont enregistrées. Le suivi es
 first-party et anonyme : il ne dépose pas de cookie publicitaire et n'utilise
 pas l'en-tête `Do Not Track`.
 
-Le tableau de bord `/usage` se rafraîchit toutes les 15 secondes. Il affiche la
+Le tableau de bord `/stats` se rafraîchit toutes les 15 secondes. Il affiche la
 carte des dernières zones consultées, les sessions en direct (activité dans les
 cinq dernières minutes), les pages vues et les actions des 24 heures, un
 graphique du trafic par jour, semaine ou mois, ainsi que le détail de chaque
 session (durée, appareil, navigateur, langue, zone et référent). Le détail d'une
 session liste aussi les autres sessions du même visiteur anonyme et les affiche
 sur la carte (points orange), y compris celles qui sortent de la période
-sélectionnée. Les données sont exposées en JSON à `/usage/sessions` et conservées
+sélectionnée. Les données sont exposées en JSON à `/stats/sessions` et conservées
 dans les tables `usage_session` et `usage_event`.
 
 Les itinéraires demandés sont listés dans le tableau de bord. Au survol d'une
 ligne, leur tracé est recalculé à la demande et affiché dans un aperçu
-cartographique (`/usage/routes/{id}/geometry`). Ce calcul est mis en cache en
+cartographique (`/stats/routes/{id}/geometry`). Ce calcul est mis en cache en
 mémoire et ne compte pas comme une nouvelle demande d'itinéraire.
 
 ## Importer l'historique Matomo

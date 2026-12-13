@@ -12,8 +12,8 @@
 //   position GPS. L'en-tête Do Not Track n'est donc pas utilisé pour le
 //   désactiver.
 (() => {
-  const ENDPOINT = '/usage/track';
-  const ROUTE_ENDPOINT = '/usage/route';
+  const ENDPOINT = '/stats/track';
+  const ROUTE_ENDPOINT = '/stats/route';
   const SESSION_KEY = 'vi_usage_session';
   const VISITOR_KEY = 'vi_usage_visitor';
   const LAST_ACTIVITY_KEY = 'vi_usage_last_activity';
@@ -60,7 +60,7 @@
   }
 
   // Identifiant stable du navigateur : il survit au renouvellement de la
-  // session et permet de regrouper les visites successives dans /usage.
+  // session et permet de regrouper les visites successives dans /stats.
   let visitorId = safeStorage.get(window.localStorage, VISITOR_KEY);
   if (!visitorId) {
     visitorId = randomId();
@@ -153,7 +153,7 @@
 
   window.viUsage = {
     // Utilisé par le calcul d'itinéraire pour rattacher la demande à la bonne
-    // session même si l'appel `/usage/route` échoue.
+    // session même si l'appel `/stats/route` échoue.
     get sessionId() {
       return sessionId;
     },
@@ -220,7 +220,7 @@
   });
 
   // Un onglet ouvert reste une session active, même s'il est en arrière-plan
-  // pendant qu'on consulte /usage. Les navigateurs throttlent les timers des
+  // pendant qu'on consulte /stats. Les navigateurs throttlent les timers des
   // onglets cachés, mais l'intervalle reste inférieur à la fenêtre « en direct ».
   document.addEventListener('visibilitychange', () => {
     send('heartbeat');

@@ -1787,11 +1787,11 @@ class ViUsage extends HTMLElement {
     this.lastFetchAt = Date.now();
     try {
       const response = await fetch(
-        `/usage/sessions?window=${encodeURIComponent(this.filter)}`,
+        `/stats/sessions?window=${encodeURIComponent(this.filter)}`,
         { headers: { Accept: 'application/json' }, cache: 'no-store' },
       );
       if (response.status === 401 || response.status === 403) {
-        window.location.assign('/usage');
+        window.location.assign('/stats');
         return;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -1860,11 +1860,11 @@ class ViUsage extends HTMLElement {
     this.lastTrafficAt = Date.now();
     try {
       const response = await fetch(
-        `/usage/traffic?period=${encodeURIComponent(this.trafficPeriod)}`,
+        `/stats/traffic?period=${encodeURIComponent(this.trafficPeriod)}`,
         { headers: { Accept: 'application/json' }, cache: 'no-store' },
       );
       if (response.status === 401 || response.status === 403) {
-        window.location.assign('/usage');
+        window.location.assign('/stats');
         return;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -1960,11 +1960,11 @@ class ViUsage extends HTMLElement {
     this.lastRoutesAt = Date.now();
     try {
       const response = await fetch(
-        `/usage/routes?window=${encodeURIComponent(this.routeWindow)}`,
+        `/stats/routes?window=${encodeURIComponent(this.routeWindow)}`,
         { headers: { Accept: 'application/json' }, cache: 'no-store' },
       );
       if (response.status === 401 || response.status === 403) {
-        window.location.assign('/usage');
+        window.location.assign('/stats');
         return;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -2248,7 +2248,7 @@ class ViUsage extends HTMLElement {
 
     try {
       const response = await fetch(
-        `/usage/routes/${encodeURIComponent(route.id)}/geometry`,
+        `/stats/routes/${encodeURIComponent(route.id)}/geometry`,
         {
           headers: { Accept: 'application/json' },
           cache: 'no-store',
@@ -2256,7 +2256,7 @@ class ViUsage extends HTMLElement {
         },
       );
       if (response.status === 401 || response.status === 403) {
-        window.location.assign('/usage');
+        window.location.assign('/stats');
         return;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -2366,11 +2366,11 @@ class ViUsage extends HTMLElement {
     this.lastContributionsAt = Date.now();
     try {
       const response = await fetch(
-        `/usage/contributions?window=${encodeURIComponent(this.contributionWindow)}`,
+        `/stats/contributions?window=${encodeURIComponent(this.contributionWindow)}`,
         { headers: { Accept: 'application/json' }, cache: 'no-store' },
       );
       if (response.status === 401 || response.status === 403) {
-        window.location.assign('/usage');
+        window.location.assign('/stats');
         return;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -2617,11 +2617,11 @@ class ViUsage extends HTMLElement {
     this.visitorRequests.add(visitorId);
     try {
       const response = await fetch(
-        `/usage/sessions/${encodeURIComponent(session.id)}/visitor`,
+        `/stats/sessions/${encodeURIComponent(session.id)}/visitor`,
         { headers: { Accept: 'application/json' }, cache: 'no-store' },
       );
       if (response.status === 401 || response.status === 403) {
-        window.location.assign('/usage');
+        window.location.assign('/stats');
         return;
       }
       if (!response.ok) return;

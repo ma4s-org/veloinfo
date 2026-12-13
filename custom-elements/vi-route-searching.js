@@ -214,7 +214,7 @@ export default class RouteSearching extends HTMLElement {
         this.viMain.usageRouteId = this.usageRouteId;
 
         // Le calcul transmet l'identifiant de suivi au serveur : si l'appel
-        // `/usage/route` n'a pas abouti (JavaScript en cache, requête
+        // `/stats/route` n'a pas abouti (JavaScript en cache, requête
         // interrompue), le serveur enregistre lui-même la demande.
         const routeParams = new URLSearchParams({ allow_ferry: String(allowFerry) });
         if (this.usageRouteId) {

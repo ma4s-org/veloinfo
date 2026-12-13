@@ -48,7 +48,7 @@ const RETURN_COOKIE: &str = "fediverse_return_to";
 /// N'accepte que les retours vers le tableau de bord d'usage, pour éviter
 /// toute redirection ouverte après l'OAuth.
 fn safe_return_path(value: &str) -> bool {
-    (value == "/usage" || value.starts_with("/usage?"))
+    (value == "/stats" || value.starts_with("/stats?"))
         && !value.starts_with("//")
         && !value.contains('\\')
 }
@@ -1095,13 +1095,13 @@ mod tests {
     }
 
     #[test]
-    fn accepte_uniquement_les_retours_vers_usage() {
-        assert!(safe_return_path("/usage"));
-        assert!(safe_return_path("/usage?window=all"));
+    fn accepte_uniquement_les_retours_vers_stats() {
+        assert!(safe_return_path("/stats"));
+        assert!(safe_return_path("/stats?window=all"));
         assert!(!safe_return_path("/"));
         assert!(!safe_return_path("/fediverse"));
-        assert!(!safe_return_path("https://evil.example/usage"));
-        assert!(!safe_return_path("//evil.example/usage"));
-        assert!(!safe_return_path("/usage\\..\\evil"));
+        assert!(!safe_return_path("https://evil.example/stats"));
+        assert!(!safe_return_path("//evil.example/stats"));
+        assert!(!safe_return_path("/stats\\..\\evil"));
     }
 }

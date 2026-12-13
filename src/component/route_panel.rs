@@ -39,7 +39,7 @@ impl RoutePanel {
 #[derive(Deserialize, Debug)]
 pub struct RouteParams {
     allow_ferry: Option<bool>,
-    /// Identifiant déjà créé par le suivi navigateur (`/usage/route`).
+    /// Identifiant déjà créé par le suivi navigateur (`/stats/route`).
     usage_route_id: Option<String>,
     /// Session du suivi navigateur, pour rattacher l'itinéraire si la demande
     /// initiale n'a pas pu être envoyée.
