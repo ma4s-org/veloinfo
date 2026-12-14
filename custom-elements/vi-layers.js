@@ -1,6 +1,16 @@
 import ViInfo from "./vi-info.js";
 let html = String.raw;
 
+// Une case à cocher peut piloter plusieurs couches (par exemple une ligne et
+// son contour). Les identifiants sont séparés par des virgules.
+function setLayersVisibility(map, layerIds, visible) {
+    layerIds.forEach(layer => {
+        if (map.getLayer(layer)) {
+            map.setLayoutProperty(layer, 'visibility', visible ? 'visible' : 'none');
+        }
+    });
+}
+
 export default class ViLayers extends HTMLElement {
     constructor(viMain) {
         super();
@@ -32,6 +42,20 @@ export default class ViLayers extends HTMLElement {
                         <md-checkbox style="margin-right:0.5rem;" data-layer="bixi"></md-checkbox>
                         <img src="/pub/bixi.png" style="height:1.25rem;width:1.25rem;">
                         <div style="margin:0.5rem;">Bixi</div>
+                    </div>
+                    <div style="display:flex;flex-direction:row;align-items:center;">
+                        <md-checkbox style="margin-right:0.5rem;" data-layer="snow_removal_casing,snow_removal_in_progress,snow_removal_planned"></md-checkbox>
+                        <img src="/pub/snow.png" style="height:1.25rem;width:1.25rem;">
+                        <div style="margin:0.5rem;">Chargement de la neige</div>
+                    </div>
+                    <div style="display:flex;flex-direction:column;margin:0 0.5rem 0.5rem 2.2rem;font-size:0.9em;">
+                        <div style="display:flex;align-items:center;">
+                            <span style="display:inline-block;height:4px;width:2rem;background:#f472b6;margin-right:0.5rem;"></span>En cours
+                        </div>
+                        <div style="display:flex;align-items:center;">
+                            <span style="display:inline-block;height:4px;width:2rem;background:#fce7f3;margin-right:0.5rem;"></span>Planifié
+                        </div>
+                        <div style="font-size:smaller;color:var(--vi-text-muted,#6b7280);">Info Neige (infoneige.ca)</div>
                     </div>
                     <div style="display:flex;flex-direction:row;border-width:2px;border-style:solid;justify-content:center;">
                         <div style="display:flex;flex-direction:column;">
@@ -89,14 +113,10 @@ export default class ViLayers extends HTMLElement {
             input.addEventListener('change', function () {
                 var layers = localStorage.getItem('layers');
                 layers = layers ? JSON.parse(layers) : {};
-                const layer = this.dataset.layer;
-                if (this.checked) {
-                    that.viMain.map.setLayoutProperty(layer, 'visibility', 'visible');
-                    layers[layer] = 'visible';
-                } else {
-                    that.viMain.map.setLayoutProperty(layer, 'visibility', 'none');
-                    layers[layer] = 'none';
-                }
+                const layerIds = this.dataset.layer.split(',').map(id => id.trim());
+                const visible = this.checked;
+                setLayersVisibility(that.viMain.map, layerIds, visible);
+                layers[this.dataset.layer] = visible ? 'visible' : 'none';
                 localStorage.setItem('layers', JSON.stringify(layers));
             });
         });
@@ -104,13 +124,13 @@ export default class ViLayers extends HTMLElement {
         var layers = localStorage.getItem('layers');
         layers = layers ? JSON.parse(layers) : {};
         this.querySelectorAll('#layers md-checkbox').forEach(input => {
-            const layer = input.dataset.layer;
-            if (layers[layer] === 'visible' || layers[layer] === undefined) {
+            const layerIds = input.dataset.layer.split(',').map(id => id.trim());
+            if (layers[input.dataset.layer] === 'visible' || layers[input.dataset.layer] === undefined) {
                 input.checked = true;
-                that.viMain.map.setLayoutProperty(layer, 'visibility', 'visible');
+                setLayersVisibility(that.viMain.map, layerIds, true);
             } else {
                 input.checked = false;
-                that.viMain.map.setLayoutProperty(layer, 'visibility', 'none');
+                setLayersVisibility(that.viMain.map, layerIds, false);
             }
         });
 

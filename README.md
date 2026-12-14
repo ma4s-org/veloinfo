@@ -99,6 +99,30 @@ L'import peut être lancé manuellement :
 cargo run -- --fetch-road-work [montreal|westmount|quebec|laval|levis|dorval|hampstead|montroyal|ddo|gatineau|sherbrooke|longueuil|trois-rivieres|saguenay|repentigny|drummondville]
 ```
 
+## Chargement de la neige (Info Neige)
+
+La couche « Chargement de la neige » affiche l'état des opérations de
+chargement de la neige rue par rue à Montréal, à partir de la carte
+[Info Neige](https://www.infoneige.ca/). Elle est importée au démarrage puis
+toutes les heures, et peut être lancée manuellement :
+
+```sh
+cargo run -- --fetch-snow-removal
+```
+
+L'import interroge `genxml2.php` sur l'île de Montréal et remplace la table
+`snow_removal`. Les données proviennent du système Planif-Neige de la Ville de
+Montréal et sont publiées par Info Neige sous licence CC BY 4.0. Info Neige
+n'expose pas d'API officielle : l'endpoint utilisé est celui de sa carte et
+peut changer sans préavis. En cas d'échec ou de réponse incomplète, l'import
+précédent est conservé.
+
+Seuls les états « en cours » (rose soutenu) et « planifié » (rose pâle) sont
+affichés par défaut, à partir du zoom 11. Les codes bruts sont conservés dans `snow_removal`
+et traduits par la vue `snow_removal_status` : le mapping pourra être ajusté
+sans réimporter. Un clic sur un tronçon ouvre un panneau avec la rue, l'état et
+un lien vers la fiche Info Neige.
+
 
 # Statistiques d'usage
 

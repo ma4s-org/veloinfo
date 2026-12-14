@@ -7,6 +7,7 @@ pub mod gatineau;
 pub mod hampstead;
 pub mod import;
 pub mod import_status;
+pub mod info_neige;
 pub mod laval;
 pub mod levis;
 pub mod longueuil;

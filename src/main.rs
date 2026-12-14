@@ -30,6 +30,7 @@ use crate::utils::drummondville;
 use crate::utils::gatineau;
 use crate::utils::hampstead;
 use crate::utils::import_status;
+use crate::utils::info_neige;
 use crate::utils::laval;
 use crate::utils::levis;
 use crate::utils::longueuil;
@@ -59,6 +60,7 @@ use component::route_panel::route;
 use component::style::style;
 use db::city_snow::{city_snow_mvt, post_city_snow};
 use db::edge::Edge;
+use db::snow_removal::{snow_removal, snow_removal_details, snow_removal_mvt};
 use lazy_static::lazy_static;
 use sqlx::PgPool;
 use std::collections::HashMap;
@@ -202,6 +204,13 @@ async fn main() {
         return;
     }
 
+    // Import ponctuel de l'état du chargement de la neige (Info Neige) :
+    //   cargo run -- --fetch-snow-removal
+    if env::args().any(|arg| arg == "--fetch-snow-removal") {
+        info_neige::fetch_info_neige_data(&conn).await;
+        return;
+    }
+
     // Livraison des activités ActivityPub en arrière-plan
     tokio::spawn(activity_pub::run_delivery_worker(conn.clone()));
 
@@ -284,6 +293,10 @@ async fn main() {
             .unwrap();
         sched_restart.start().await.unwrap();
 
+        // Une copie pour le planificateur du chargement de la neige, avant que
+        // le planificateur des travaux ne déplace `conn`.
+        let conn_snow = conn.clone();
+
         let sched_road_work = JobScheduler::new().await.unwrap();
         sched_road_work
             .add(
@@ -302,6 +315,28 @@ async fn main() {
             .await
             .unwrap();
         sched_road_work.start().await.unwrap();
+
+        // État du chargement de la neige, rafraîchi toutes les heures. Info
+        // Neige recharge elle-même sa carte à l'heure ; inutile d'être plus
+        // agressif, une opération dure plusieurs heures.
+        let sched_snow = JobScheduler::new().await.unwrap();
+        sched_snow
+            .add(
+                Job::new_tz(
+                    "0 15 * * * *",
+                    chrono_tz::America::Montreal,
+                    move |_uuid, _lock| {
+                        let conn_clone = conn_snow.clone();
+                        tokio::spawn(async move {
+                            info_neige::fetch_info_neige_data(&conn_clone).await;
+                        });
+                    },
+                )
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        sched_snow.start().await.unwrap();
     }
 
     // Rafraîchit les travaux dès le démarrage, sans attendre le cron de 1 h.
@@ -320,6 +355,7 @@ async fn main() {
                 import(&conn_startup).await;
             }
             fetch_all_road_works(&conn_startup).await;
+            info_neige::fetch_info_neige_data(&conn_startup).await;
         });
     }
 
@@ -355,6 +391,10 @@ async fn main() {
         .route("/city_snow_edit", post(post_city_snow))
         .route("/city_snow", get(city_snow))
         .route("/city_snow/{z}/{x}/{y}", get(city_snow_mvt))
+        // Chargement de la neige (Info Neige)
+        .route("/snow_removal", get(snow_removal))
+        .route("/snow_removal/{z}/{x}/{y}", get(snow_removal_mvt))
+        .route("/snow_removal_details", get(snow_removal_details))
         // Pistes cyclables et tuiles vectorielles (MVT)
         .route("/bike_path", get(bike_path))
         .route("/bike_path/{z}/{x}/{y}", get(bike_path_mvt))

@@ -11,6 +11,7 @@ import '/custom-elements/vi-route-define.js';
 import SegmentPanel from '/custom-elements/vi-segment-panel.js';
 import PointPanel from '/custom-elements/vi-point-panel.js';
 import RoadWorkPanel from '/custom-elements/vi-road-work-panel.js';
+import SnowRemovalPanel from '/custom-elements/vi-snow-removal-panel.js';
 import '/custom-elements/vi-change-start.js';
 import '/custom-elements/vi-info.js';
 import ViLayers from './vi-layers.js';
@@ -431,6 +432,10 @@ class ViMain extends HTMLElement {
         return;
       }
 
+      if (!isSelectingSegment && await this.showSnowRemovalDetails(event)) {
+        return;
+      }
+
       if (
         document.querySelector('vi-change-start') ||
         document.getElementById("info_panel_up") ||
@@ -438,7 +443,8 @@ class ViMain extends HTMLElement {
         document.querySelector('vi-segment-panel') ||
         document.getElementById("layers") ||
         document.getElementById("point_panel") ||
-        document.getElementById("road_work_panel")
+        document.getElementById("road_work_panel") ||
+        document.getElementById("snow_removal_panel")
       ) {
         this.select(event);
       }
@@ -600,6 +606,43 @@ class ViMain extends HTMLElement {
     if (ids.length === 0) return false;
 
     const panel = new RoadWorkPanel(ids);
+    this.querySelector("#info").innerHTML = ``;
+    this.querySelector("#info").appendChild(panel);
+    return true;
+  }
+
+  /**
+   * Affiche les détails du chargement de la neige présent sous le clic.
+   *
+   * La couche par défaut ne contient que les états « en cours » et
+   * « planifié » ; les autres états ne sont donc pas cliquables.
+   *
+   * @returns {Promise<boolean>} vrai si un panneau Info Neige a été ouvert
+   */
+  async showSnowRemovalDetails(event) {
+    if (!this.map || !event.point) return false;
+
+    const layers = ["snow_removal_in_progress", "snow_removal_planned"].filter(layer => {
+      if (!this.map.getLayer(layer)) return false;
+      return this.map.getLayoutProperty(layer, "visibility") !== "none";
+    });
+    if (layers.length === 0) return false;
+
+    const { x, y } = event.point;
+    const features = this.map.queryRenderedFeatures(
+      [[x - 4, y - 4], [x + 4, y + 4]],
+      { layers }
+    );
+    if (features.length === 0) return false;
+
+    const ids = [...new Set(
+      features
+        .map(feature => feature.properties?.snow_id)
+        .filter(id => id !== undefined && id !== null)
+    )];
+    if (ids.length === 0) return false;
+
+    const panel = new SnowRemovalPanel(ids);
     this.querySelector("#info").innerHTML = ``;
     this.querySelector("#info").appendChild(panel);
     return true;

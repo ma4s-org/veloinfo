@@ -6,5 +6,6 @@ pub mod fediverse;
 pub mod report;
 pub mod report_comment;
 pub mod search_db;
+pub mod snow_removal;
 pub mod user;
 pub mod utils;
