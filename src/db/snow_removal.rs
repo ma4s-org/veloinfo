@@ -18,7 +18,6 @@ use crate::VeloinfoState;
 /// est gardé ici pour documenter les codes et les tests ; une fois les codes
 /// confirmés pendant une opération, seule la vue devra être modifiée.
 #[cfg(test)]
-#[cfg(test)]
 pub fn status_for_code(code: i16) -> &'static str {
     match code {
         0 => "no_info",
@@ -44,12 +43,17 @@ pub async fn snow_removal_mvt(
         SELECT
             ST_AsMVTGeom(s.geom, bounds.geom, 4096, 64, true) AS geom,
             s.id AS snow_id,
-            s.code,
+            s.city,
+            s.kind,
             s.status
         FROM
             snow_removal_status s, bounds
         WHERE
             s.geom && bounds.geom
+            -- À Québec, les feux clignotants existent en permanence : seuls
+            -- ceux qui sont allumés (interdiction de stationnement) sont
+            -- affichés pour ne pas couvrir la carte de points inutiles.
+            AND (s.kind <> 'light' OR s.status = 'in_progress')
     )
     SELECT ST_AsMVT(mvtgeom.*, 'snow_removal', 4096, 'geom')
     FROM mvtgeom;
@@ -116,7 +120,8 @@ pub async fn snow_removal(State(state): State<VeloinfoState>) -> impl IntoRespon
                 "id": "snow_removal",
                 "fields": {
                     "snow_id": "Number",
-                    "code": "Number",
+                    "city": "String",
+                    "kind": "String",
                     "status": "String"
                 },
                 "minzoom": 11,
@@ -137,20 +142,59 @@ pub async fn snow_removal(State(state): State<VeloinfoState>) -> impl IntoRespon
 #[derive(Debug, Serialize, FromRow)]
 struct SnowRemovalRow {
     snow_id: i64,
-    code: i16,
+    city: String,
+    kind: String,
     status: String,
+    raw_status: Option<String>,
+    detail: Option<String>,
+    name: Option<String>,
     street: Option<String>,
 }
 
-/// Retourne le détail des tronçons cliqués, avec le nom de la rue déduit du
-/// réseau OpenStreetMap (même méthode que pour les travaux).
+/// Clé d'un objet de la couche : les identifiants ne sont uniques que par
+/// ville et par type. Le client envoie `ids=montreal:street:123,quebec:light:7`.
+#[derive(Debug, PartialEq)]
+struct SegmentKey {
+    city: String,
+    kind: String,
+    id: i64,
+}
+
+fn parse_keys(raw: &str) -> Vec<SegmentKey> {
+    raw.split(',')
+        .filter_map(|part| {
+            let mut pieces = part.trim().split(':');
+            let city = pieces.next()?.trim();
+            let kind = pieces.next()?.trim();
+            let id = pieces.next()?.trim().parse::<i64>().ok()?;
+            if pieces.next().is_some() || city.is_empty() || kind.is_empty() {
+                return None;
+            }
+            Some(SegmentKey {
+                city: city.to_string(),
+                kind: kind.to_string(),
+                id,
+            })
+        })
+        .collect()
+}
+
+/// Retourne le détail des objets cliqués, avec le nom de la rue fourni par la
+/// source (Québec) ou déduit du réseau OpenStreetMap (Montréal, même méthode
+/// que pour les travaux).
 const SNOW_REMOVAL_DETAILS_SQL: &str = r#"
 SELECT
     s.id AS snow_id,
-    s.code,
+    s.city,
+    s.kind,
     s.status,
+    s.raw_status,
+    s.detail,
+    s.name,
     street.name AS street
 FROM snow_removal_status AS s
+JOIN unnest($1::text[], $2::text[], $3::bigint[]) AS k(city, kind, id)
+    ON s.city = k.city AND s.kind = k.kind AND s.id = k.id
 LEFT JOIN LATERAL (
     SELECT candidate.name
     FROM (
@@ -175,7 +219,6 @@ LEFT JOIN LATERAL (
     ORDER BY candidate.geom <-> s.geom
     LIMIT 1
 ) AS street ON true
-WHERE s.id = ANY($1::bigint[])
 ORDER BY
     CASE s.status
         WHEN 'in_progress' THEN 0
@@ -190,21 +233,23 @@ pub async fn snow_removal_details(
     Query(params): Query<std::collections::HashMap<String, String>>,
     State(state): State<VeloinfoState>,
 ) -> Json<Value> {
-    let ids: Vec<i64> = params
+    let keys = params
         .get("ids")
-        .map(|raw| {
-            raw.split(',')
-                .filter_map(|id| id.trim().parse().ok())
-                .collect()
-        })
+        .map(|raw| parse_keys(raw))
         .unwrap_or_default();
 
-    if ids.is_empty() {
+    if keys.is_empty() {
         return Json(json!({ "segments": [] }));
     }
 
+    let cities: Vec<&str> = keys.iter().map(|key| key.city.as_str()).collect();
+    let kinds: Vec<&str> = keys.iter().map(|key| key.kind.as_str()).collect();
+    let ids: Vec<i64> = keys.iter().map(|key| key.id).collect();
+
     let rows = match sqlx::query_as::<_, SnowRemovalRow>(SNOW_REMOVAL_DETAILS_SQL)
-        .bind(&ids)
+        .bind(cities)
+        .bind(kinds)
+        .bind(ids)
         .fetch_all(&state.conn)
         .await
     {
@@ -231,5 +276,35 @@ mod tests {
         assert_eq!(status_for_code(7), "in_progress");
         assert_eq!(status_for_code(5), "not_planned");
         assert_eq!(status_for_code(42), "other");
+    }
+
+    #[test]
+    fn lit_les_cles_envoyees_par_le_client() {
+        let keys = parse_keys("montreal:street:12, quebec:light:7");
+        assert_eq!(
+            keys,
+            vec![
+                SegmentKey {
+                    city: "montreal".to_string(),
+                    kind: "street".to_string(),
+                    id: 12,
+                },
+                SegmentKey {
+                    city: "quebec".to_string(),
+                    kind: "light".to_string(),
+                    id: 7,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn ignore_les_cles_invalides() {
+        assert!(parse_keys("").is_empty());
+        assert!(parse_keys("montreal:street").is_empty());
+        assert!(parse_keys("montreal:street:abc").is_empty());
+        assert!(parse_keys("montreal:street:1:2").is_empty());
+        assert!(parse_keys(":street:1").is_empty());
+        assert_eq!(parse_keys("quebec:operation:3,bad").len(), 1);
     }
 }

@@ -99,29 +99,53 @@ L'import peut être lancé manuellement :
 cargo run -- --fetch-road-work [montreal|westmount|quebec|laval|levis|dorval|hampstead|montroyal|ddo|gatineau|sherbrooke|longueuil|trois-rivieres|saguenay|repentigny|drummondville]
 ```
 
-## Chargement de la neige (Info Neige)
+## Déneigement (Montréal et Québec)
 
-La couche « Chargement de la neige » affiche l'état des opérations de
-chargement de la neige rue par rue à Montréal, à partir de la carte
-[Info Neige](https://www.infoneige.ca/). Elle est importée au démarrage puis
-toutes les heures, et peut être lancée manuellement :
+La couche « Déneigement » affiche l'état des opérations de déneigement rue par
+rue à Montréal et à Québec. Elle est importée au démarrage puis toutes les
+heures, et peut être lancée manuellement :
 
 ```sh
-cargo run -- --fetch-snow-removal
+cargo run -- --fetch-snow-removal [montreal|quebec]
 ```
 
-L'import interroge `genxml2.php` sur l'île de Montréal et remplace la table
-`snow_removal`. Les données proviennent du système Planif-Neige de la Ville de
-Montréal et sont publiées par Info Neige sous licence CC BY 4.0. Info Neige
+Sans argument, les deux villes sont importées. Chaque import ne remplace que
+ses propres lignes (`city = 'montreal'` ou `city = 'quebec'`) : un échec d'un
+côté ne vide pas l'autre. En cas d'échec ou de réponse incomplète, l'import
+précédent de la ville concernée est conservé.
+
+### Montréal
+
+L'import interroge `genxml2.php` sur l'île de Montréal et remplace les
+tronçons de la table `snow_removal`. Les données proviennent du système
+Planif-Neige de la Ville de Montréal et sont publiées par
+[Info Neige](https://www.infoneige.ca/) sous licence CC BY 4.0. Info Neige
 n'expose pas d'API officielle : l'endpoint utilisé est celui de sa carte et
-peut changer sans préavis. En cas d'échec ou de réponse incomplète, l'import
-précédent est conservé.
+peut changer sans préavis.
+
+### Québec
+
+L'import interroge le FeatureServer public utilisé par la carte
+[Info-Déneigement](https://www.ville.quebec.qc.ca/citoyens/deneigement/info-deneigement.aspx)
+de la Ville de Québec (CC BY 4.0). L'ancien service `carte.ville.quebec.qc.ca`
+n'expose plus d'API REST ; les couches sont lues sur `services1.arcgis.com` et
+le service peut changer sans préavis. Deux couches sont importées :
+
+| Couche | Géométrie | Contenu |
+| --- | --- | --- |
+| Opération déneigement en cours | polygones | Opérations en cours (`NOM`, `STATUT`) ; vide lorsqu'aucune opération n'est en cours |
+| Feux clignotants | points | État du feu et du stationnement ; seuls les feux allumés sont affichés sur la carte |
+
+Le service est en EPSG:32187 (MTM zone 7) : les requêtes demandent
+l'EPSG:4326, puis PostGIS reprojette les géométries en EPSG:3857. Les
+résultats sont paginés par lots de 2 000 objets.
 
 Seuls les états « en cours » (rose soutenu) et « planifié » (rose pâle) sont
-affichés par défaut, à partir du zoom 11. Les codes bruts sont conservés dans `snow_removal`
-et traduits par la vue `snow_removal_status` : le mapping pourra être ajusté
-sans réimporter. Un clic sur un tronçon ouvre un panneau avec la rue, l'état et
-un lien vers la fiche Info Neige.
+affichés par défaut, à partir du zoom 11. Les codes bruts de Montréal et les
+statuts bruts de Québec sont conservés dans `snow_removal` et traduits par la
+vue `snow_removal_status` : le mapping pourra être ajusté sans réimporter. Un
+clic sur un tronçon, une zone ou un feu ouvre un panneau avec l'emplacement,
+l'état et un lien vers la source.
 
 
 # Statistiques d'usage

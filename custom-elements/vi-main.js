@@ -659,17 +659,22 @@ class ViMain extends HTMLElement {
   }
 
   /**
-   * Affiche les détails du chargement de la neige présent sous le clic.
+   * Affiche les détails du déneigement présent sous le clic.
    *
    * La couche par défaut ne contient que les états « en cours » et
    * « planifié » ; les autres états ne sont donc pas cliquables.
    *
-   * @returns {Promise<boolean>} vrai si un panneau Info Neige a été ouvert
+   * @returns {Promise<boolean>} vrai si un panneau de déneigement a été ouvert
    */
   async showSnowRemovalDetails(event) {
     if (!this.map || !event.point) return false;
 
-    const layers = ["snow_removal_in_progress", "snow_removal_planned"].filter(layer => {
+    const layers = [
+      "snow_removal_in_progress",
+      "snow_removal_planned",
+      "snow_removal_fill",
+      "snow_removal_light"
+    ].filter(layer => {
       if (!this.map.getLayer(layer)) return false;
       return this.map.getLayoutProperty(layer, "visibility") !== "none";
     });
@@ -682,10 +687,15 @@ class ViMain extends HTMLElement {
     );
     if (features.length === 0) return false;
 
+    // Les identifiants ne sont uniques que par ville et par type.
     const ids = [...new Set(
       features
-        .map(feature => feature.properties?.snow_id)
-        .filter(id => id !== undefined && id !== null)
+        .map(feature => {
+          const { city, kind, snow_id } = feature.properties || {};
+          if (city === undefined || kind === undefined || snow_id === undefined) return null;
+          return `${city}:${kind}:${snow_id}`;
+        })
+        .filter(id => id !== null)
     )];
     if (ids.length === 0) return false;
 

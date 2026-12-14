@@ -92,7 +92,10 @@ fn parse_lines(xml: &str) -> Vec<SnowLine> {
 async fn replace_snow_removal(conn: &PgPool, lines: &[SnowLine]) -> Result<(), sqlx::Error> {
     let mut tx = conn.begin().await?;
 
-    sqlx::query("TRUNCATE TABLE snow_removal")
+    // Seuls les tronçons de Montréal sont remplacés : les données de Québec
+    // (voir `quebec_snow`) sont importées séparément et doivent être
+    // conservées.
+    sqlx::query("DELETE FROM snow_removal WHERE city = 'montreal'")
         .execute(&mut *tx)
         .await?;
 
@@ -103,8 +106,9 @@ async fn replace_snow_removal(conn: &PgPool, lines: &[SnowLine]) -> Result<(), s
 
         sqlx::query(
             r#"
-            INSERT INTO snow_removal (id, code, geom)
-            SELECT id, code, ST_Transform(ST_GeomFromText(wkt, 4326), 3857)
+            INSERT INTO snow_removal (id, city, kind, code, geom)
+            SELECT id, 'montreal', 'street', code,
+                   ST_Transform(ST_GeomFromText(wkt, 4326), 3857)
             FROM unnest($1::bigint[], $2::smallint[], $3::text[]) AS t(id, code, wkt)
             "#,
         )

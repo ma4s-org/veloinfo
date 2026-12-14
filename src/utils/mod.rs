@@ -15,6 +15,7 @@ pub mod mont_royal;
 pub mod mtl;
 pub mod proxy;
 pub mod quebec;
+pub mod quebec_snow;
 pub mod repentigny;
 pub mod road_work_import;
 pub mod saguenay;

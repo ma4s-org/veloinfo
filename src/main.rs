@@ -37,6 +37,7 @@ use crate::utils::longueuil;
 use crate::utils::mont_royal;
 use crate::utils::mtl;
 use crate::utils::quebec;
+use crate::utils::quebec_snow;
 use crate::utils::repentigny;
 use crate::utils::saguenay;
 use crate::utils::sherbrooke;
@@ -204,10 +205,18 @@ async fn main() {
         return;
     }
 
-    // Import ponctuel de l'état du chargement de la neige (Info Neige) :
-    //   cargo run -- --fetch-snow-removal
-    if env::args().any(|arg| arg == "--fetch-snow-removal") {
-        info_neige::fetch_info_neige_data(&conn).await;
+    // Import ponctuel de l'état du déneigement :
+    //   cargo run -- --fetch-snow-removal [montreal|quebec]
+    // Sans argument, les deux sources sont importées.
+    if let Some(position) = env::args().position(|arg| arg == "--fetch-snow-removal") {
+        match env::args().nth(position + 1).as_deref() {
+            Some("montreal") => info_neige::fetch_info_neige_data(&conn).await,
+            Some("quebec") => quebec_snow::fetch_quebec_snow_data(&conn).await,
+            _ => {
+                info_neige::fetch_info_neige_data(&conn).await;
+                quebec_snow::fetch_quebec_snow_data(&conn).await;
+            }
+        }
         return;
     }
 
@@ -316,9 +325,10 @@ async fn main() {
             .unwrap();
         sched_road_work.start().await.unwrap();
 
-        // État du chargement de la neige, rafraîchi toutes les heures. Info
-        // Neige recharge elle-même sa carte à l'heure ; inutile d'être plus
-        // agressif, une opération dure plusieurs heures.
+        // État du déneigement, rafraîchi toutes les heures. Info Neige
+        // recharge elle-même sa carte à l'heure et la Ville de Québec met à
+        // jour ses feux clignotants aux 15 minutes ; une opération dure de
+        // toute façon plusieurs heures.
         let sched_snow = JobScheduler::new().await.unwrap();
         sched_snow
             .add(
@@ -329,6 +339,7 @@ async fn main() {
                         let conn_clone = conn_snow.clone();
                         tokio::spawn(async move {
                             info_neige::fetch_info_neige_data(&conn_clone).await;
+                            quebec_snow::fetch_quebec_snow_data(&conn_clone).await;
                         });
                     },
                 )
@@ -356,6 +367,7 @@ async fn main() {
             }
             fetch_all_road_works(&conn_startup).await;
             info_neige::fetch_info_neige_data(&conn_startup).await;
+            quebec_snow::fetch_quebec_snow_data(&conn_startup).await;
         });
     }
 
@@ -391,7 +403,7 @@ async fn main() {
         .route("/city_snow_edit", post(post_city_snow))
         .route("/city_snow", get(city_snow))
         .route("/city_snow/{z}/{x}/{y}", get(city_snow_mvt))
-        // Chargement de la neige (Info Neige)
+        // Déneigement (Montréal et Québec)
         .route("/snow_removal", get(snow_removal))
         .route("/snow_removal/{z}/{x}/{y}", get(snow_removal_mvt))
         .route("/snow_removal_details", get(snow_removal_details))

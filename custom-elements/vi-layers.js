@@ -44,18 +44,21 @@ export default class ViLayers extends HTMLElement {
                         <div style="margin:0.5rem;">Bixi</div>
                     </div>
                     <div style="display:flex;flex-direction:row;align-items:center;">
-                        <md-checkbox style="margin-right:0.5rem;" data-layer="snow_removal_casing,snow_removal_in_progress,snow_removal_planned"></md-checkbox>
+                        <md-checkbox style="margin-right:0.5rem;" data-layer="snow_removal_casing,snow_removal_in_progress,snow_removal_planned,snow_removal_fill,snow_removal_outline,snow_removal_light"></md-checkbox>
                         <img src="/pub/snow.png" style="height:1.25rem;width:1.25rem;">
-                        <div style="margin:0.5rem;">Chargement de la neige</div>
+                        <div style="margin:0.5rem;">Déneigement</div>
                     </div>
                     <div style="display:flex;flex-direction:column;margin:0 0.5rem 0.5rem 2.2rem;font-size:0.9em;">
                         <div style="display:flex;align-items:center;">
-                            <span style="display:inline-block;height:4px;width:2rem;background:#f472b6;margin-right:0.5rem;"></span>En cours
+                            <span style="display:inline-block;height:6px;width:2rem;background:#f472b6;margin-right:0.5rem;"></span>En cours
                         </div>
                         <div style="display:flex;align-items:center;">
-                            <span style="display:inline-block;height:4px;width:2rem;background:#fce7f3;margin-right:0.5rem;"></span>Planifié
+                            <span style="display:inline-block;height:6px;width:2rem;background:#fce7f3;margin-right:0.5rem;"></span>Planifié
                         </div>
-                        <div style="font-size:smaller;color:var(--vi-text-muted,#6b7280);">Info Neige (infoneige.ca)</div>
+                        <div style="display:flex;align-items:center;">
+                            <span style="display:inline-block;height:0.7rem;width:0.7rem;border-radius:50%;background:#dc2626;margin:0 0.65rem 0 0.15rem;"></span>Feu clignotant allumé (Québec)
+                        </div>
+                        <div style="font-size:smaller;color:var(--vi-text-muted,#6b7280);">Montréal : Info Neige · Québec : Ville de Québec</div>
                     </div>
                     <div style="display:flex;flex-direction:row;border-width:2px;border-style:solid;justify-content:center;">
                         <div style="display:flex;flex-direction:column;">
