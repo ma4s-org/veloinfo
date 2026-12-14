@@ -6,6 +6,7 @@ use crate::component::bike_path::bike_path_mvt;
 use crate::component::info_panel::info_panel_up;
 use crate::component::photo_scroll::photo_scroll;
 use crate::component::point_panel::point_panel_lng_lat;
+use crate::component::road_work_panel::road_work_details;
 use crate::component::route_panel::recalculate_route;
 use crate::component::route_verte::route_verte;
 use crate::component::route_verte::route_verte_mvt;
@@ -366,6 +367,7 @@ async fn main() {
         )
         // Recherche et calcul d'itinéraires
         .route("/point_panel_lng_lat/{lng}/{lat}", get(point_panel_lng_lat))
+        .route("/road_work_details", get(road_work_details))
         .route("/search", post(search::post))
         .route(
             "/route/{start_lng}/{start_lat}/{end_lgt}/{end_lat}",

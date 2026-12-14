@@ -10,6 +10,7 @@ import '/custom-elements/vi-mobilizon-events.js';
 import '/custom-elements/vi-route-define.js';
 import SegmentPanel from '/custom-elements/vi-segment-panel.js';
 import PointPanel from '/custom-elements/vi-point-panel.js';
+import RoadWorkPanel from '/custom-elements/vi-road-work-panel.js';
 import '/custom-elements/vi-change-start.js';
 import '/custom-elements/vi-info.js';
 import ViLayers from './vi-layers.js';
@@ -411,11 +412,23 @@ class ViMain extends HTMLElement {
       }
     });
 
-    this.map.on("click", (event) => {
+    this.map.on("click", async (event) => {
       // Nettoyer le message temporaire si présent (pour le mode signalement)
       if (this.temp_message) {
         this.temp_message.remove();
         this.temp_message = null;
+      }
+
+      // Un clic sur une zone rouge de travaux ouvre ses détails. On laisse le
+      // clic aux panneaux de sélection quand l'utilisateur est en train de
+      // choisir un segment ou un nouveau point de départ.
+      const isSelectingSegment =
+        !!document.querySelector('vi-segment-panel') ||
+        !!document.querySelector('vi-change-start') ||
+        this._isReporting ||
+        !!this._firstClick;
+      if (!isSelectingSegment && await this.showRoadWorkDetails(event)) {
+        return;
       }
 
       if (
@@ -424,7 +437,8 @@ class ViMain extends HTMLElement {
         document.getElementById("info_panel_down") ||
         document.querySelector('vi-segment-panel') ||
         document.getElementById("layers") ||
-        document.getElementById("point_panel")
+        document.getElementById("point_panel") ||
+        document.getElementById("road_work_panel")
       ) {
         this.select(event);
       }
@@ -551,6 +565,44 @@ class ViMain extends HTMLElement {
     let viInfo = new ViInfo(json);
     this.querySelector("#info").innerHTML = ``;
     this.querySelector('#info').appendChild(viInfo);
+  }
+
+  /**
+   * Affiche les détails des travaux présents sous le clic.
+   *
+   * Seules les couches visibles sont interrogées pour respecter l'affichage de
+   * la carte. Une petite marge de 4 px facilite le clic sur les tronçons, qui
+   * sont plus fins que les zones.
+   *
+   * @returns {Promise<boolean>} vrai si un panneau de travaux a été ouvert
+   */
+  async showRoadWorkDetails(event) {
+    if (!this.map || !event.point) return false;
+
+    const layers = ["road_work", "road_work_line", "road_work_point"].filter(layer => {
+      if (!this.map.getLayer(layer)) return false;
+      return this.map.getLayoutProperty(layer, "visibility") !== "none";
+    });
+    if (layers.length === 0) return false;
+
+    const { x, y } = event.point;
+    const features = this.map.queryRenderedFeatures(
+      [[x - 4, y - 4], [x + 4, y + 4]],
+      { layers }
+    );
+    if (features.length === 0) return false;
+
+    const ids = [...new Set(
+      features
+        .map(feature => feature.properties?.id)
+        .filter(id => id !== undefined && id !== null)
+    )];
+    if (ids.length === 0) return false;
+
+    const panel = new RoadWorkPanel(ids);
+    this.querySelector("#info").innerHTML = ``;
+    this.querySelector("#info").appendChild(panel);
+    return true;
   }
 
   /**

@@ -2,6 +2,7 @@ pub mod bike_path;
 pub mod info_panel;
 pub mod photo_scroll;
 pub mod point_panel;
+pub mod road_work_panel;
 pub mod route_panel;
 pub mod route_verte;
 pub mod score_circle;

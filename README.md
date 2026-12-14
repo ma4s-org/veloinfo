@@ -49,6 +49,11 @@ machine est publiée.
 La couche des travaux n'est affichée qu'à partir du zoom 11 pour éviter de
 surcharger la carte de loin.
 
+Un clic sur une zone ou un tronçon en travaux ouvre un panneau avec l'impact,
+la période, la rue et la municipalité source. Les travaux qui ne sont pas
+affichés sur la carte (stationnement ou trottoir seulement) n'apparaissent pas
+dans ce panneau.
+
 ## Impact sur les trajets à vélo
 
 Chaque travail porte un `impact` : `traffic` (voie de circulation touchée),
