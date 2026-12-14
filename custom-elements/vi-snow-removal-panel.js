@@ -61,7 +61,7 @@ export default class SnowRemovalPanel extends HTMLElement {
                         <img src="/pub/bars.svg" alt="Chargement" style="height: 1.5rem;">
                     </div>
                 </div>
-                <div style="display: flex; justify-content: flex-end; padding: 0 0.75rem 0.75rem;">
+                <div style="display: flex; justify-content: center; padding: 0 0.75rem 0.75rem;">
                     <md-filled-button id="close_button">fermer</md-filled-button>
                 </div>
             </div>
