@@ -12,6 +12,7 @@ import SegmentPanel from '/custom-elements/vi-segment-panel.js';
 import PointPanel from '/custom-elements/vi-point-panel.js';
 import RoadWorkPanel from '/custom-elements/vi-road-work-panel.js';
 import SnowRemovalPanel from '/custom-elements/vi-snow-removal-panel.js';
+import ReportPanel from '/custom-elements/vi-report-panel.js';
 import '/custom-elements/vi-change-start.js';
 import '/custom-elements/vi-info.js';
 import ViLayers from './vi-layers.js';
@@ -243,7 +244,7 @@ class ViMain extends HTMLElement {
         if (!response.ok) return;
         const data = await response.json();
         if (!data.geom_json || data.geom_json.trim() === "") {
-          this.infoPanelUp();
+          this.querySelector("#info").appendChild(new ReportPanel(reportId));
           return;
         }
 
@@ -259,13 +260,15 @@ class ViMain extends HTMLElement {
           coords = geom.coordinates;
         }
         if (coords.length === 0) {
-          this.infoPanelUp();
+          this.querySelector("#info").appendChild(new ReportPanel(reportId));
           return;
         }
 
         const bounds = new maplibregl.LngLatBounds();
         coords.forEach(coord => bounds.extend(coord));
-        this.map.once('moveend', () => this.infoPanelUp());
+        this.map.once('moveend', () => {
+          this.querySelector("#info").appendChild(new ReportPanel(reportId));
+        });
         this.map.fitBounds(bounds, { padding: 80, maxZoom: 17 });
       };
 
@@ -325,7 +328,11 @@ class ViMain extends HTMLElement {
       style: '/style.json',
       center: [lng, lat],
       zoom: zoom,
-      minZoom: 5
+      minZoom: 5,
+      // Un seul contrôle d'attribution : celui ajouté plus bas. Sans cette
+      // option, MapLibre en crée un second et les crédits apparaissent en
+      // double.
+      attributionControl: false
     });
 
     // Signale immédiatement le centre initial, sans attendre le chargement du
@@ -428,6 +435,10 @@ class ViMain extends HTMLElement {
         !!document.querySelector('vi-change-start') ||
         this._isReporting ||
         !!this._firstClick;
+      if (!isSelectingSegment && await this.showReportDetails(event)) {
+        return;
+      }
+
       if (!isSelectingSegment && await this.showRoadWorkDetails(event)) {
         return;
       }
@@ -571,6 +582,42 @@ class ViMain extends HTMLElement {
     let viInfo = new ViInfo(json);
     this.querySelector("#info").innerHTML = ``;
     this.querySelector('#info').appendChild(viInfo);
+  }
+
+  /**
+   * Ouvre le panneau d'un signalement présent sous le clic.
+   *
+   * Les signalements sont dessinés au-dessus des autres couches : on les
+   * interroge en premier pour qu'un clic sur une contribution citoyenne ouvre
+   * bien son détail, même si elle recouvre une zone de travaux.
+   *
+   * @returns {Promise<boolean>} vrai si un panneau de signalement a été ouvert
+   */
+  async showReportDetails(event) {
+    if (!this.map || !event.point) return false;
+
+    const layers = ["report_fill", "report"].filter(layer => {
+      if (!this.map.getLayer(layer)) return false;
+      return this.map.getLayoutProperty(layer, "visibility") !== "none";
+    });
+    if (layers.length === 0) return false;
+
+    const { x, y } = event.point;
+    const features = this.map.queryRenderedFeatures(
+      [[x - 4, y - 4], [x + 4, y + 4]],
+      { layers }
+    );
+    if (features.length === 0) return false;
+
+    const ids = [...new Set(
+      features
+        .map(feature => feature.properties?.report_id)
+        .filter(id => id !== undefined && id !== null)
+    )];
+    if (ids.length === 0) return false;
+
+    this.querySelector("#info").appendChild(new ReportPanel(ids[0]));
+    return true;
   }
 
   /**

@@ -66,6 +66,15 @@ body {
     margin-bottom: 0.5em;
 }
 
+/* Les boutons contournés du panneau de signalement doivent rester lisibles :
+   la couleur primaire du thème (turquoise clair) est trop pâle sur fond blanc. */
+#report_panel md-outlined-button {
+    --md-sys-color-primary: var(--vi-text, #1f2937);
+    --md-outlined-button-label-text-color: var(--vi-text, #1f2937);
+    --md-outlined-button-icon-color: var(--vi-text, #1f2937);
+    --md-outlined-button-outline-color: var(--vi-border, #9ca3af);
+}
+
 h3 {
     font-size: larger;
     font-weight: bold;

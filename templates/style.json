@@ -50,7 +50,8 @@
     },
     "transportation": {
       "type": "vector",
-      "url": "{{veloinfo_url}}/martin/transportation"
+      "url": "{{veloinfo_url}}/martin/transportation",
+      "attribution": "© <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener\">OpenStreetMap contributors</a>"
     },
     "building": {
       "type": "vector",

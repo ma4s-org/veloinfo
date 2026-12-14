@@ -13,14 +13,19 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use axum_extra::extract::CookieJar;
+use chrono::Locale;
+use chrono_tz::America::Montreal;
 use geojson::JsonValue;
 use image::DynamicImage;
 use kamadak_exif::{In, Reader, Tag};
 use lazy_static::lazy_static;
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
 use serde_json::json;
+use sqlx::types::chrono::Local;
 use sqlx::Row;
 use std::env;
+use timeago;
+use timeago::languages::french::French;
 use uuid::Uuid;
 
 lazy_static! {
@@ -417,17 +422,31 @@ async fn segment_panel_report_id(
         None => "".to_string(),
     };
 
+    let created_at = score
+        .created_at
+        .with_timezone(&Montreal)
+        .format_localized("%H:%M - %d %B", Locale::fr_CA)
+        .to_string();
+    let timeago = timeago::Formatter::with_language(French)
+        .convert_chrono(score.created_at, Local::now());
+
     Json(json!({
+        "report_id": id,
         "way_ids": "".to_string(),
         "score_circle": {
             "score": score.score,
         },
-        "segment_name": segment_name,
+        "segment_name": segment_name.clone(),
+        "name": segment_name,
+        "created_at": created_at,
+        "timeago": timeago,
         "score_selector": ScoreSelector::get_score_selector(score.score),
         "comment": comment,
         "edit": edit,
         "history": history,
         "photo_ids": photo_ids,
+        "photo_path_thumbnail": score.photo_path_thumbnail.clone(),
+        "enabled": score.enabled,
         "geom_json": geom_json,
         "fit_bounds": true,
         "user_name": user_name,
@@ -650,6 +669,7 @@ pub async fn report_mvt(
                 r.geom,
                 e.geom
             ) AS geom,
+            r.id AS report_id,
             r.score,
             r.created_at,
             r.user_id,
@@ -709,6 +729,7 @@ pub async fn report() -> Json<JsonValue> {
             {
                 "id": "report",
                 "fields": {
+                    "report_id": "Number",
                     "score": "Number",
                     "comment": "String",
                     "created_at": "String",

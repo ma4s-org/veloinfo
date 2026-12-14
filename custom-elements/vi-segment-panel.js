@@ -2,6 +2,7 @@ import ViPhotoScroll from "./vi-photo-scroll.js";
 import { getViMain } from '/custom-elements/vi-context.js';
 import ViInfo from "./vi-info.js";
 import { showReplyForm } from '/custom-elements/vi-reply-form.js';
+import ReportPanel from "./vi-report-panel.js";
 let html = String.raw;
 
 class SegmentPanel extends HTMLElement {
@@ -327,9 +328,8 @@ class InfopanelContribution extends HTMLElement {
                             <div style="font-size: small; color: #4b5563;">${comment}</div>
                         </div>
                         <div style="display: flex; flex-direction: row; align-items: center;">
-                            <md-icon-button id="toggle_${report_id}" style="--md-icon-button-icon-size: 1.25rem; position: relative;" title="${enabled ? 'Effacer de la carte' : 'Réactiver'}">
-                                <span class="material-icons" style="font-size: 1.25rem;">map</span>
-                                ${enabled ? '' : '<span class="material-icons" style="font-size: 1.25rem; position: absolute; left: 0; top: 0;">block</span>'}
+                            <md-icon-button id="toggle_${report_id}" style="--md-icon-button-icon-size: 1.25rem;" title="${enabled ? 'Masquer de la carte' : 'Afficher sur la carte'}" aria-label="${enabled ? 'Masquer de la carte' : 'Afficher sur la carte'}">
+                                <span class="material-icons" style="font-size: 1.25rem;">${enabled ? 'visibility_off' : 'visibility'}</span>
                             </md-icon-button>
                             <md-icon-button id="reply_${report_id}_${comment_id || ''}" style="margin-left: 0.5rem; --md-icon-button-icon-size: 1.25rem;">
                                 <span class="material-icons" style="font-size: 1.25rem;">reply</span>
@@ -380,6 +380,11 @@ class InfopanelContribution extends HTMLElement {
         // Zoomer sur le geom de la contribution au clic (sauf sur les boutons)
         this.addEventListener('click', async (e) => {
             if (e.target.closest('md-icon-button')) return;
+
+            // Ouvrir le panneau de détail du signalement par-dessus la liste.
+            const info = getViMain().querySelector('#info');
+            info.appendChild(new ReportPanel(report_id));
+
             const r = await fetch(`/segment_panel/id/${report_id}`, { credentials: 'same-origin' });
             const data = await r.json();
             if (!data.geom_json || data.geom_json.trim() === "") return;
