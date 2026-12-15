@@ -37,15 +37,22 @@ class RoutePanel extends HTMLElement {
         const fastCoordinates = coordinates[1] || null; // Peut être undefined si une seule route
         let map = viMain.map;
 
-        // Créer le marqueur de destination (bleu) à la fin de la route si pas déjà présent
+        // La route commence et se termine sur la route la plus proche des
+        // points choisis (le serveur y projette le départ et l'arrivée).
+        const startCoord = safeCoordinates[0];
+        const endCoord = safeCoordinates[safeCoordinates.length - 1];
+
+        // Créer le marqueur de destination (bleu) à la fin de la route si pas
+        // déjà présent. S'il existe, on le laisse au point choisi par
+        // l'utilisateur : la route s'arrête au bord de la rue la plus proche.
         if (!viMain.end_marker) {
-            const endCoord = safeCoordinates[safeCoordinates.length - 1];
-            viMain.end_marker = new maplibregl.Marker({ color: "#00f" }).setLngLat([endCoord[0], endCoord[1]]).addTo(map);
+            viMain.end_marker = new maplibregl.Marker({ color: "#00f" })
+                .setLngLat([endCoord[0], endCoord[1]])
+                .addTo(map);
         }
 
         // Mettre à jour le marqueur de départ (rouge) au début de la route
         if (viMain.start_marker) {
-            const startCoord = safeCoordinates[0];
             viMain.start_marker.setLngLat([startCoord[0], startCoord[1]]);
             viMain.start_marker.getElement().style.filter = ''; // Reset color if needed
             viMain.start_marker.remove();
@@ -53,8 +60,6 @@ class RoutePanel extends HTMLElement {
         }
 
         // Mettre à jour l'URL avec les coordonnées de la route
-        const startCoord = safeCoordinates[0];
-        const endCoord = safeCoordinates[safeCoordinates.length - 1];
         const url = new URL(window.location);
         url.searchParams.set('start_lng', startCoord[0].toFixed(6));
         url.searchParams.set('start_lat', startCoord[1].toFixed(6));

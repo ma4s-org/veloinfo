@@ -11,7 +11,7 @@ use tokio::join;
 use uuid::Uuid;
 
 use crate::{
-    db::edge::{Edge, Point},
+    db::edge::{direct_route_points, Edge, RoutePointRole},
     usage,
     VeloinfoState,
 };
@@ -92,7 +92,14 @@ pub async fn route(
             );
         }
 
-        let start = match Edge::find_closest_node(&start_lng, &start_lat, &state.conn).await {
+        let start = match Edge::find_closest_road_point(
+            &start_lng,
+            &start_lat,
+            RoutePointRole::Start,
+            &state.conn,
+        )
+        .await
+        {
             Ok(start) => start,
             Err(e) => {
                 let error_panel = RoutePanel::error(format!(
@@ -106,12 +113,19 @@ pub async fn route(
                 return;
             }
         };
-        let end = match Edge::find_closest_node(&end_lng, &end_lat, &state.conn).await {
+        let end = match Edge::find_closest_road_point(
+            &end_lng,
+            &end_lat,
+            RoutePointRole::End,
+            &state.conn,
+        )
+        .await
+        {
             Ok(end) => end,
             Err(e) => {
                 let error_panel = RoutePanel::error(format!(
-                    "Error while fetching start node for {}, {}: {}",
-                    start_lat, start_lng, e
+                    "Error while fetching end node for {}, {}: {}",
+                    end_lat, end_lng, e
                 ));
                 socket
                     .send(error_panel.render().unwrap().into())
@@ -120,77 +134,51 @@ pub async fn route(
                 return;
             }
         };
-        let (mut points, mut points_rapide) = join!(
-            Edge::a_star_bidirectional(
-                start.node_id,
-                end.node_id,
-                get_h_moyen(),
-                &state.conn,
-                Some(&mut socket),
-                allow_ferry,
-            ),
-            Edge::a_star_bidirectional(
-                start.node_id,
-                end.node_id,
-                get_h_rapid(),
-                &state.conn,
-                None,
-                allow_ferry,
-            )
-        );
+        // Départ et arrivée projetés sur la route la plus proche : on ne relie
+        // pas le point cliqué au nœud le plus proche, qui peut se trouver dans
+        // une ruelle voisine ou à l'autre bout d'un tronçon. Si les deux points
+        // sont sur le même tronçon, le trajet direct est suffisant (et évite de
+        // passer par les extrémités, voire de faire le tour du bloc sur un sens
+        // unique).
+        let (points, points_rapide) = match direct_route_points(&start, &end) {
+            Some(direct) => (direct.clone(), direct),
+            None => {
+                let (mut safe, mut fast) = join!(
+                    Edge::a_star_bidirectional(
+                        start.node_id,
+                        end.node_id,
+                        get_h_moyen(),
+                        &state.conn,
+                        Some(&mut socket),
+                        allow_ferry,
+                    ),
+                    Edge::a_star_bidirectional(
+                        start.node_id,
+                        end.node_id,
+                        get_h_rapid(),
+                        &state.conn,
+                        None,
+                        allow_ferry,
+                    )
+                );
 
-        if points.len() == 0 {
-            let error_panel =
-                RoutePanel::error(format!("No route found from {start:?} to {end:?}"));
-            socket
-                .send(error_panel.render().unwrap().into())
-                .await
-                .unwrap();
-            return;
+                if safe.len() == 0 {
+                    let error_panel =
+                        RoutePanel::error(format!("No route found from {start:?} to {end:?}"));
+                    socket
+                        .send(error_panel.render().unwrap().into())
+                        .await
+                        .unwrap();
+                    return;
+                }
+
+                safe.insert(0, start.to_point());
+                safe.push(end.to_point());
+                fast.insert(0, start.to_point());
+                fast.push(end.to_point());
+                (safe, fast)
+            }
         };
-
-        points.insert(
-            0,
-            Point {
-                lng: start_lng,
-                lat: start_lat,
-                length: 0.0,
-                way_id: 0,
-                node_id: 0,
-                ferry: false,
-                name: None,
-            },
-        );
-        points.push(Point {
-            lng: end_lng,
-            lat: end_lat,
-            length: 0.0,
-            way_id: 0,
-            node_id: 0,
-            ferry: false,
-            name: None,
-        });
-        points_rapide.insert(
-            0,
-            Point {
-                lng: start_lng,
-                lat: start_lat,
-                length: 0.0,
-                way_id: 0,
-                node_id: 0,
-                ferry: false,
-                name: None,
-            },
-        );
-        points_rapide.push(Point {
-            lng: end_lng,
-            lat: end_lat,
-            length: 0.0,
-            way_id: 0,
-            node_id: 0,
-            ferry: false,
-            name: None,
-        });
 
         let edges_coordinate_safe: Vec<(f64, f64)> =
             points.iter().map(|point| (point.lng, point.lat)).collect();
@@ -241,7 +229,14 @@ pub async fn recalculate_route(
     ws.on_upgrade(async move |mut socket| {
         let allow_ferry = route_params.allow_ferry.unwrap_or(true);
         let state = state.clone();
-        let start = match Edge::find_closest_node(&start_lng, &start_lat, &state.conn).await {
+        let start = match Edge::find_closest_road_point(
+            &start_lng,
+            &start_lat,
+            RoutePointRole::Start,
+            &state.conn,
+        )
+        .await
+        {
             Ok(start) => start,
             Err(e) => {
                 let error_panel = format!(
@@ -252,73 +247,69 @@ pub async fn recalculate_route(
                 return;
             }
         };
-        let end = match Edge::find_closest_node(&end_lng, &end_lat, &state.conn).await {
+        let end = match Edge::find_closest_road_point(
+            &end_lng,
+            &end_lat,
+            RoutePointRole::End,
+            &state.conn,
+        )
+        .await
+        {
             Ok(end) => end,
             Err(e) => {
                 let error_panel = format!(
-                    "Error while fetching start node for {}, {}: {}",
-                    start_lng, start_lat, e
+                    "Error while fetching end node for {}, {}: {}",
+                    end_lng, end_lat, e
                 );
                 socket.send(error_panel.into()).await.unwrap();
                 return;
             }
         };
-        let mut points = match route.as_str() {
-            "safe" => Edge::a_star_bidirectional(
-                start.node_id,
-                end.node_id,
-                get_h_moyen(),
-                &state.conn,
-                None,
-                allow_ferry,
-            ),
-            "fast" => Edge::a_star_bidirectional(
-                start.node_id,
-                end.node_id,
-                get_h_rapid(),
-                &state.conn,
-                None,
-                allow_ferry,
-            ),
-            _ => {
-                let error_panel = format!("Invalid route type: {}", route);
-                socket.send(error_panel.into()).await.unwrap();
-                return;
+        // Départ et arrivée projetés sur la route la plus proche (voir
+        // find_closest_road_point). Même tronçon : trajet direct.
+        let points = match direct_route_points(&start, &end) {
+            Some(direct) => direct,
+            None => {
+                let mut points = match route.as_str() {
+                    "safe" => Edge::a_star_bidirectional(
+                        start.node_id,
+                        end.node_id,
+                        get_h_moyen(),
+                        &state.conn,
+                        None,
+                        allow_ferry,
+                    ),
+                    "fast" => Edge::a_star_bidirectional(
+                        start.node_id,
+                        end.node_id,
+                        get_h_rapid(),
+                        &state.conn,
+                        None,
+                        allow_ferry,
+                    ),
+                    _ => {
+                        let error_panel = format!("Invalid route type: {}", route);
+                        socket.send(error_panel.into()).await.unwrap();
+                        return;
+                    }
+                }
+                .await;
+
+                if points.len() == 0 {
+                    let error_panel =
+                        RoutePanel::error(format!("No route found from {start:?} to {end:?}"));
+                    socket
+                        .send(error_panel.render().unwrap().into())
+                        .await
+                        .unwrap();
+                    return;
+                }
+
+                points.insert(0, start.to_point());
+                points.push(end.to_point());
+                points
             }
-        }
-        .await;
-
-        if points.len() == 0 {
-            let error_panel =
-                RoutePanel::error(format!("No route found from {start:?} to {end:?}"));
-            socket
-                .send(error_panel.render().unwrap().into())
-                .await
-                .unwrap();
-            return;
         };
-
-        points.insert(
-            0,
-            Point {
-                lng: start_lng,
-                lat: start_lat,
-                length: 0.0,
-                way_id: 0,
-                node_id: 0,
-                ferry: false,
-                name: None,
-            },
-        );
-        points.push(Point {
-            lng: end_lng,
-            lat: end_lat,
-            length: 0.0,
-            way_id: 0,
-            node_id: 0,
-            ferry: false,
-            name: None,
-        });
         let edges_coordinate: Vec<(f64, f64)> =
             points.iter().map(|point| (point.lng, point.lat)).collect();
         let names: Vec<Option<String>> =

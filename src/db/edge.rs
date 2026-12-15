@@ -14,8 +14,6 @@ use sqlx::Postgres;
 use std::sync::Arc as ARc;
 use tokio::sync::Mutex;
 
-use super::cycleway::{Node, NodeDb};
-
 lazy_static! {
     pub static ref HOST: String = std::env::var("HOST").unwrap();
     pub static ref USER: String = std::env::var("USER").unwrap();
@@ -39,12 +37,148 @@ impl std::fmt::Display for Point {
     }
 }
 
+/// Point exact sur la route la plus proche d'une coordonnée.
+///
+/// `node_id` est l'extrémité du tronçon à utiliser comme nœud de départ (ou
+/// d'arrivée) au calcul d'itinéraire, tandis que `lng`/`lat` donnent le point
+/// projeté à afficher sur la route. `edge_id` et `along` permettent de
+/// reconnaître deux points situés sur le même tronçon.
+#[derive(Debug, Clone)]
+pub struct RoadPoint {
+    pub node_id: i64,
+    pub lng: f64,
+    pub lat: f64,
+    pub edge_id: i64,
+    /// Position du point sur le tronçon, de 0 (source) à 1 (target).
+    pub along: f64,
+    pub forward_allowed: bool,
+    pub backward_allowed: bool,
+}
+
+/// Sens dans lequel le point projeté sera parcouru sur son tronçon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoutePointRole {
+    /// Départ : on part du point projeté vers le nœud du graphe.
+    Start,
+    /// Arrivée : on arrive au point projeté depuis le nœud du graphe.
+    End,
+}
+
+/// Ligne brute renvoyée par la requête de projection.
+#[derive(Debug, sqlx::FromRow)]
+struct RoadPointRow {
+    source: i64,
+    target: i64,
+    edge_id: i64,
+    along: f64,
+    source_distance: f64,
+    target_distance: f64,
+    lng: f64,
+    lat: f64,
+    oneway: Option<String>,
+    oneway_bicycle: Option<String>,
+    cycleway_left_oneway: Option<String>,
+    cycleway_right_oneway: Option<String>,
+}
+
+/// Filtre SQL des tronçons utilisables pour le calcul d'itinéraire.
+///
+/// Doit être appliqué à la vue matérialisée `edge` aliasée `e`.
+const ROUTABLE_EDGE_FILTER: &str = r#"
+        AND e.tags->>'highway' is not null
+        AND (e.tags->>'highway' != 'footway' or
+                (e.tags->>'highway' = 'footway' AND e.tags->>'bicycle' IN ('yes', 'designated', 'dismount')))
+        AND (e.tags->>'highway' != 'track')
+        AND (e.tags->>'highway' != 'path')
+        AND (e.tags->>'highway' != 'steps')
+        AND (e.tags->>'highway' != 'pedestrian' or
+                (e.tags->>'highway' = 'pedestrian' AND e.tags->>'bicycle' IN ('yes', 'designated', 'dismount')))
+        AND (e.tags->>'highway' != 'motorway')
+        AND (e.tags->>'highway' != 'elevator')
+        AND (e.tags->>'footway' IS NULL OR e.tags->>'footway' != 'sidewalk')
+        AND (e.tags->>'indoor' IS NULL OR (e.tags->>'indoor' != 'yes' AND e.tags->>'indoor' != 'room'))
+        AND (e.tags->>'access' IS NULL or e.tags->>'access' in ('customers'))
+"#;
+
 /// Extrait le nom depuis les tags OSM. Essaie `name`, puis `name:fr`, puis `ref`.
 pub fn extract_name(tags: &HashMap<String, String>) -> Option<String> {
     tags.get("name")
         .or_else(|| tags.get("name:fr"))
         .or_else(|| tags.get("ref"))
         .cloned()
+}
+
+/// Interprète une valeur OSM `oneway` (`yes`/`no`).
+fn parse_oneway(value: Option<&str>) -> Option<Oneway> {
+    match value {
+        Some("yes") => Some(Oneway::Yes),
+        Some("no") => Some(Oneway::No),
+        _ => None,
+    }
+}
+
+/// Choisit l'extrémité d'un tronçon à utiliser comme nœud de calcul.
+///
+/// `forward_allowed` indique si le sens source -> target est autorisé et
+/// `backward_allowed` le sens target -> source. Sur un sens unique, il faut
+/// choisir l'extrémité d'où l'on peut parcourir le tronçon dans le bon sens ;
+/// sinon on prend simplement l'extrémité la plus proche.
+///
+/// Renvoie `true` pour l'extrémité `source`.
+fn choose_road_endpoint(
+    role: RoutePointRole,
+    forward_allowed: bool,
+    backward_allowed: bool,
+    source_distance: f64,
+    target_distance: f64,
+) -> bool {
+    match (role, forward_allowed, backward_allowed) {
+        // Tronçon à double sens : extrémité la plus proche.
+        (_, true, true) | (_, false, false) => source_distance <= target_distance,
+        // Sens unique source -> target.
+        (RoutePointRole::End, true, false) => true,
+        (RoutePointRole::Start, true, false) => false,
+        // Sens unique target -> source.
+        (RoutePointRole::End, false, true) => false,
+        (RoutePointRole::Start, false, true) => true,
+    }
+}
+
+impl RoadPoint {
+    /// Point à insérer dans la géométrie de l'itinéraire affiché.
+    pub fn to_point(&self) -> Point {
+        Point {
+            lng: self.lng,
+            lat: self.lat,
+            length: 0.0,
+            way_id: 0,
+            node_id: 0,
+            ferry: false,
+            name: None,
+        }
+    }
+}
+
+/// Itinéraire direct quand le départ et l'arrivée sont sur le même tronçon et
+/// que le sens à parcourir est autorisé.
+///
+/// Dans ce cas, passer par les extrémités du tronçon ferait faire un détour
+/// (voire un tour de bloc sur un sens unique) alors que le trajet optimal est
+/// simplement le portion de tronçon entre les deux points projetés.
+pub fn direct_route_points(start: &RoadPoint, end: &RoadPoint) -> Option<Vec<Point>> {
+    if start.edge_id != end.edge_id {
+        return None;
+    }
+    let forward = start.along <= end.along;
+    let allowed = if forward {
+        start.forward_allowed
+    } else {
+        start.backward_allowed
+    };
+    if !allowed {
+        return None;
+    }
+    Some(vec![start.to_point(), end.to_point()])
 }
 
 #[derive(Debug, sqlx::FromRow, Clone)]
@@ -295,17 +429,6 @@ impl From<(ARc<Edge>, SourceOrTarget)> for EdgePoint {
 
         let get = |k: &str| -> Option<&String> { tags.get(k) };
 
-        let parse_oneway = |v: Option<&String>| -> Option<Oneway> {
-            match v {
-                Some(s) => match s.as_str() {
-                    "yes" => Some(Oneway::Yes),
-                    "no" => Some(Oneway::No),
-                    _ => None,
-                },
-                None => None,
-            }
-        };
-
         let parse_cycleway = |v: Option<&String>| -> Option<Cycleway> {
             match v {
                 Some(s) => match s.as_str() {
@@ -531,10 +654,14 @@ impl From<(ARc<Edge>, SourceOrTarget)> for EdgePoint {
             tunnel: parse_tunnel(get("tunnel")),
             bridge: parse_bridge(get("bridge")),
             lcn: parse_lcn(get("lcn")),
-            oneway: parse_oneway(get("oneway")),
-            oneway_bicycle: parse_oneway(get("oneway:bicycle")),
-            cycleway_left_oneway: parse_oneway(get("cycleway:left:oneway")),
-            cycleway_right_oneway: parse_oneway(get("cycleway:right:oneway")),
+            oneway: parse_oneway(get("oneway").map(|value| value.as_str())),
+            oneway_bicycle: parse_oneway(get("oneway:bicycle").map(|value| value.as_str())),
+            cycleway_left_oneway: parse_oneway(
+                get("cycleway:left:oneway").map(|value| value.as_str()),
+            ),
+            cycleway_right_oneway: parse_oneway(
+                get("cycleway:right:oneway").map(|value| value.as_str()),
+            ),
             informal: get("informal") == Some(&"yes".to_string()),
             routing_bicycle_use_sidepath: get("routing:bicycle")
                 == Some(&"use_sidepath".to_string()),
@@ -940,78 +1067,108 @@ impl Edge {
         vec![]
     }
 
-    pub async fn find_closest_node(
+    /// Trouve le point exact sur la route la plus proche.
+    ///
+    /// Choisir le nœud du graphe le plus proche peut donner un point situé à
+    /// l'autre extrémité d'un tronçon ou dans une ruelle voisine alors qu'une
+    /// rue passe juste à côté. Ici on projette le point sur la géométrie des
+    /// tronçons et on renvoie :
+    /// - le point projeté (`lng`/`lat`), à utiliser comme départ ou arrivée de
+    ///   l'itinéraire affiché ;
+    /// - l'extrémité du tronçon (`node_id`) à utiliser comme nœud de départ ou
+    ///   d'arrivée du calcul. Sur un sens unique, c'est l'extrémité qui permet
+    ///   de parcourir le tronçon dans le bon sens, pas forcément la plus proche.
+    pub async fn find_closest_road_point(
         lng: &f64,
         lat: &f64,
+        role: RoutePointRole,
         conn: &sqlx::Pool<Postgres>,
-    ) -> Result<Node, sqlx::Error> {
-        let distance: NodeDb = match sqlx::query_as(
+    ) -> Result<RoadPoint, sqlx::Error> {
+        let query = format!(
             r#"
             SELECT
-                way_id,
-                ST_AsText(ST_Transform(point, 4326)) as geom,
-                node_id,
-                ST_X(ST_Transform(point, 4326)) as lng,
-                ST_Y(ST_Transform(point, 4326)) as lat
-            FROM (
-                SELECT
-                        way_id,
-                        source as node_id,
-                        ST_PointN(geom, 1) as point
-                FROM edge e
-                WHERE
-                    ST_DWithin(geom, ST_Transform(ST_SetSRID(ST_MakePoint($1, $2), 4326), 3857), 2000)
-                    AND tags->>'highway' is not null
-                    AND (tags->>'highway' != 'footway' or
-                            (tags->>'highway' = 'footway' AND tags->>'bicycle' IN ('yes', 'designated', 'dismount')))
-                    AND (tags->>'highway' != 'track')
-                    AND (tags->>'highway' != 'path')
-                    AND (tags->>'highway' != 'steps')
-                    AND (tags->>'highway' != 'pedestrian' or
-                            (tags->>'highway' = 'pedestrian' AND tags->>'bicycle' IN ('yes', 'designated', 'dismount')))
-                    AND (tags->>'highway' != 'motorway')
-                    AND (tags->>'highway' != 'elevator')
-                    AND (tags->>'footway' IS NULL OR tags->>'footway' != 'sidewalk')
-                    AND (tags->>'indoor' IS NULL OR (tags->>'indoor' != 'yes' AND tags->>'indoor' != 'room'))
-                    AND (tags->>'access' IS NULL or tags->>'access'  in ('customers'))
-
-                UNION ALL
-
-                SELECT
-                        way_id,
-                        target as node_id,
-                        ST_PointN(geom, ST_NumPoints(geom)) as point
-                FROM edge e
-                WHERE
-                    ST_DWithin(geom, ST_Transform(ST_SetSRID(ST_MakePoint($1, $2), 4326), 3857), 2000)
-                    AND tags->>'highway' is not null
-                    AND (tags->>'highway' != 'footway' or
-                            (tags->>'highway' = 'footway' AND tags->>'bicycle' IN ('yes', 'designated', 'dismount')))
-                    AND (tags->>'highway' != 'track')
-                    AND (tags->>'highway' != 'path')
-                    AND (tags->>'highway' != 'steps')
-                    AND (tags->>'highway' != 'pedestrian' or
-                            (tags->>'highway' = 'pedestrian' AND tags->>'bicycle' IN ('yes', 'designated', 'dismount')))
-                    AND (tags->>'highway' != 'motorway')
-                    AND (tags->>'highway' != 'elevator')
-                    AND (tags->>'footway' IS NULL OR tags->>'footway' != 'sidewalk')
-                    AND (tags->>'indoor' IS NULL OR (tags->>'indoor' != 'yes' AND tags->>'indoor' != 'room'))
-                    AND (tags->>'access' IS NULL or tags->>'access'  in ('customers'))
-            ) as subquery
-            ORDER BY point <-> ST_Transform(ST_SetSRID(ST_MakePoint($1, $2), 4326), 3857)
+                e.source,
+                e.target,
+                e.id as edge_id,
+                ST_LineLocatePoint(
+                    e.geom,
+                    ST_ClosestPoint(
+                        e.geom,
+                        ST_Transform(ST_SetSRID(ST_MakePoint($1, $2), 4326), 3857)
+                    )
+                ) as along,
+                ST_Distance(
+                    ST_SetSRID(ST_MakePoint(e.x1, e.y1), 3857),
+                    ST_Transform(ST_SetSRID(ST_MakePoint($1, $2), 4326), 3857)
+                ) as source_distance,
+                ST_Distance(
+                    ST_SetSRID(ST_MakePoint(e.x2, e.y2), 3857),
+                    ST_Transform(ST_SetSRID(ST_MakePoint($1, $2), 4326), 3857)
+                ) as target_distance,
+                ST_X(ST_Transform(ST_ClosestPoint(
+                    e.geom,
+                    ST_Transform(ST_SetSRID(ST_MakePoint($1, $2), 4326), 3857)
+                ), 4326)) as lng,
+                ST_Y(ST_Transform(ST_ClosestPoint(
+                    e.geom,
+                    ST_Transform(ST_SetSRID(ST_MakePoint($1, $2), 4326), 3857)
+                ), 4326)) as lat,
+                e.tags->>'oneway' as oneway,
+                e.tags->>'oneway:bicycle' as oneway_bicycle,
+                e.tags->>'cycleway:left:oneway' as cycleway_left_oneway,
+                e.tags->>'cycleway:right:oneway' as cycleway_right_oneway
+            FROM edge e
+            WHERE ST_DWithin(
+                e.geom,
+                ST_Transform(ST_SetSRID(ST_MakePoint($1, $2), 4326), 3857),
+                2000
+            )
+                {filter}
+            ORDER BY e.geom <-> ST_Transform(ST_SetSRID(ST_MakePoint($1, $2), 4326), 3857)
             LIMIT 1"#,
-        )
-        .bind(lng)
-        .bind(lat)
-        .fetch_one(conn)
-        .await
-        {
-            Ok(distance) => distance,
-            Err(e) => {
-                println!("errrr :  {:?}", e);
-                return Err(e)},
-        };
-        Ok((&distance).into())
+            filter = ROUTABLE_EDGE_FILTER,
+        );
+        let row: RoadPointRow = sqlx::query_as(&query)
+            .bind(lng)
+            .bind(lat)
+            .fetch_one(conn)
+            .await?;
+
+        // Même règle que get_cost() : le sens target -> source est interdit
+        // quand oneway=yes, sauf si un tag vélo autorise explicitement le
+        // contre-sens.
+        let oneway = parse_oneway(row.oneway.as_deref());
+        let oneway_bicycle = parse_oneway(row.oneway_bicycle.as_deref());
+        let cycleway_left_oneway = parse_oneway(row.cycleway_left_oneway.as_deref());
+        let cycleway_right_oneway = parse_oneway(row.cycleway_right_oneway.as_deref());
+        let backward_allowed = !(oneway == Some(Oneway::Yes)
+            && oneway_bicycle != Some(Oneway::No)
+            && cycleway_left_oneway != Some(Oneway::No)
+            && cycleway_right_oneway != Some(Oneway::No));
+        let forward_allowed = true;
+
+        // Le point projeté est parcouru :
+        // - au départ, du point projeté vers le nœud (target = sens normal,
+        //   source = sens inverse) ;
+        // - à l'arrivée, du nœud vers le point projeté (source = sens normal,
+        //   target = sens inverse).
+        let use_source = choose_road_endpoint(
+            role,
+            forward_allowed,
+            backward_allowed,
+            row.source_distance,
+            row.target_distance,
+        );
+
+        Ok(RoadPoint {
+            node_id: if use_source { row.source } else { row.target },
+            lng: row.lng,
+            lat: row.lat,
+            edge_id: row.edge_id,
+            along: row.along,
+            forward_allowed,
+            backward_allowed,
+        })
     }
 
     pub async fn get(
@@ -1198,5 +1355,103 @@ mod tests {
                 .await;
         assert_eq!(321801851, points.first().unwrap().node_id);
         assert_eq!(1764306722, points.last().unwrap().node_id);
+    }
+
+    #[test]
+    fn choose_endpoint_respects_oneway() {
+        // Sens unique source -> target : l'arrivée doit entrer par la source
+        // et le départ doit sortir par la target, même si l'autre extrémité est
+        // plus proche.
+        assert!(choose_road_endpoint(
+            RoutePointRole::End,
+            true,
+            false,
+            100.0,
+            10.0
+        ));
+        assert!(!choose_road_endpoint(
+            RoutePointRole::Start,
+            true,
+            false,
+            10.0,
+            100.0
+        ));
+
+        // Sens unique target -> source.
+        assert!(!choose_road_endpoint(
+            RoutePointRole::End,
+            false,
+            true,
+            10.0,
+            100.0
+        ));
+        assert!(choose_road_endpoint(
+            RoutePointRole::Start,
+            false,
+            true,
+            100.0,
+            10.0
+        ));
+
+        // Double sens : extrémité la plus proche dans les deux cas.
+        assert!(choose_road_endpoint(
+            RoutePointRole::End,
+            true,
+            true,
+            10.0,
+            100.0
+        ));
+        assert!(!choose_road_endpoint(
+            RoutePointRole::End,
+            true,
+            true,
+            100.0,
+            10.0
+        ));
+        assert!(choose_road_endpoint(
+            RoutePointRole::Start,
+            true,
+            true,
+            10.0,
+            100.0
+        ));
+        assert!(!choose_road_endpoint(
+            RoutePointRole::Start,
+            true,
+            true,
+            100.0,
+            10.0
+        ));
+    }
+
+    fn road_point(edge_id: i64, along: f64, forward: bool, backward: bool) -> RoadPoint {
+        RoadPoint {
+            node_id: 0,
+            lng: 0.0,
+            lat: 0.0,
+            edge_id,
+            along,
+            forward_allowed: forward,
+            backward_allowed: backward,
+        }
+    }
+
+    #[test]
+    fn direct_route_only_on_same_edge_and_allowed_direction() {
+        // Même tronçon à double sens : trajet direct dans les deux sens.
+        let a = road_point(1, 0.2, true, true);
+        let b = road_point(1, 0.8, true, true);
+        assert!(direct_route_points(&a, &b).is_some());
+        assert!(direct_route_points(&b, &a).is_some());
+
+        // Sens unique source -> target : direct seulement de a vers b.
+        let a = road_point(2, 0.2, true, false);
+        let b = road_point(2, 0.8, true, false);
+        assert!(direct_route_points(&a, &b).is_some());
+        assert!(direct_route_points(&b, &a).is_none());
+
+        // Tronçons différents : pas de trajet direct.
+        let c = road_point(3, 0.2, true, true);
+        assert!(direct_route_points(&a, &c).is_none());
     }
 }

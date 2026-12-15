@@ -8,7 +8,7 @@
 //! navigateur ; il n'est associé à aucun compte ni à aucune donnée personnelle.
 
 use crate::auth;
-use crate::db::edge::Edge;
+use crate::db::edge::{direct_route_points, Edge, RoutePointRole};
 use crate::db::fediverse::FediverseAccount;
 use crate::utils::cost::{get_h_moyen, get_h_rapid};
 use crate::VeloinfoState;
@@ -1426,43 +1426,66 @@ pub async fn usage_route_geometry(
         ));
     }
 
-    let start = Edge::find_closest_node(&start_lng, &start_lat, &state.conn)
-        .await
-        .map_err(|error| {
-            eprintln!("Usage: nœud de départ introuvable: {:#}", error);
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
-    let end = Edge::find_closest_node(&end_lng, &end_lat, &state.conn)
-        .await
-        .map_err(|error| {
-            eprintln!("Usage: nœud d'arrivée introuvable: {:#}", error);
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    let start = Edge::find_closest_road_point(
+        &start_lng,
+        &start_lat,
+        RoutePointRole::Start,
+        &state.conn,
+    )
+    .await
+    .map_err(|error| {
+        eprintln!("Usage: nœud de départ introuvable: {:#}", error);
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+    let end = Edge::find_closest_road_point(
+        &end_lng,
+        &end_lat,
+        RoutePointRole::End,
+        &state.conn,
+    )
+    .await
+    .map_err(|error| {
+        eprintln!("Usage: nœud d'arrivée introuvable: {:#}", error);
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
 
     let heuristic = if fast {
         get_h_rapid()
     } else {
         get_h_moyen()
     };
-    let points = tokio::time::timeout(
-        ROUTE_GEOMETRY_TIMEOUT,
-        Edge::a_star_bidirectional(
-            start.node_id,
-            end.node_id,
-            heuristic,
-            &state.conn,
-            None,
-            allow_ferry.unwrap_or(true),
-        ),
-    )
-    .await
-    .map_err(|_| StatusCode::GATEWAY_TIMEOUT)?;
 
-    let found = !points.is_empty();
-    let mut coordinates = Vec::with_capacity(points.len() + 2);
-    coordinates.push([start_lng, start_lat]);
-    coordinates.extend(points.iter().map(|point| [point.lng, point.lat]));
-    coordinates.push([end_lng, end_lat]);
+    let (found, coordinates) = match direct_route_points(&start, &end) {
+        Some(direct) => {
+            let coordinates = direct
+                .iter()
+                .map(|point| [point.lng, point.lat])
+                .collect::<Vec<_>>();
+            (true, coordinates)
+        }
+        None => {
+            let points = tokio::time::timeout(
+                ROUTE_GEOMETRY_TIMEOUT,
+                Edge::a_star_bidirectional(
+                    start.node_id,
+                    end.node_id,
+                    heuristic,
+                    &state.conn,
+                    None,
+                    allow_ferry.unwrap_or(true),
+                ),
+            )
+            .await
+            .map_err(|_| StatusCode::GATEWAY_TIMEOUT)?;
+
+            let found = !points.is_empty();
+            let mut coordinates = Vec::with_capacity(points.len() + 2);
+            coordinates.push([start.lng, start.lat]);
+            coordinates.extend(points.iter().map(|point| [point.lng, point.lat]));
+            coordinates.push([end.lng, end.lat]);
+            (found, coordinates)
+        }
+    };
 
     if let Ok(mut cache) = ROUTE_GEOMETRY_CACHE.lock() {
         if cache.len() >= ROUTE_GEOMETRY_CACHE_LIMIT {
