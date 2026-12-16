@@ -351,6 +351,73 @@ async fn capture_page(url: &str) -> Result<Vec<u8>> {
     result
 }
 
+/// Récupère le texte d'une URL avec Chromium headless.
+///
+/// Certaines sources publiques sont protégées par un challenge anti-bot
+/// (Cloudflare) qui bloque les requêtes HTTP simples mais se résout dans un
+/// vrai navigateur. On attend que la page contienne la réponse JSON finale.
+pub async fn fetch_text_with_headless(url: &str) -> Result<String> {
+    let _guard = HEADLESS_LOCK.lock().await;
+
+    let mut builder = BrowserConfig::builder()
+        .no_sandbox()
+        .new_headless_mode()
+        .window_size(1200, 800)
+        .args([
+            "--disable-dev-shm-usage",
+            "--disable-blink-features=AutomationControlled",
+            "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+        ]);
+    if let Ok(chromium) = std::env::var("CHROMIUM_BIN") {
+        builder = builder.chrome_executable(chromium);
+    }
+    let config = builder.build().map_err(|error| anyhow!(error))?;
+
+    let (mut browser, mut handler) = Browser::launch(config)
+        .await
+        .context("lancement de Chromium headless")?;
+    let handler_task = tokio::spawn(async move {
+        while let Some(event) = handler.next().await {
+            if event.is_err() {
+                break;
+            }
+        }
+    });
+
+    let result = async {
+        let page = browser
+            .new_page("about:blank")
+            .await
+            .context("ouverture de Chromium headless")?;
+        page.goto(url)
+            .await
+            .context("navigation Chromium headless")?;
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(45);
+        loop {
+            if let Ok(value) = page
+                .evaluate("document.body ? document.body.innerText : ''")
+                .await
+            {
+                let text = value.into_value::<String>().unwrap_or_default();
+                let trimmed = text.trim();
+                if trimmed.starts_with('{') || trimmed.starts_with('[') {
+                    return Ok(trimmed.to_string());
+                }
+            }
+            if tokio::time::Instant::now() >= deadline {
+                bail!("délai dépassé en attendant la réponse dans Chromium headless");
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+    .await;
+
+    let _ = browser.close().await;
+    handler_task.abort();
+    result
+}
+
 /// Capture headless de la page de rendu d'une contribution.
 async fn render_report_map_headless(report_id: i32) -> Result<Vec<u8>> {
     let internal_base = render_base_url();

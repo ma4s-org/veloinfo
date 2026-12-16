@@ -77,17 +77,23 @@ pub async fn fetch_longueuil_data(conn: &sqlx::Pool<Postgres>) {
         }
     };
 
-    let response = match client
-        .get(QUERY_URL)
-        .query(&[
+    let query_url = match reqwest::Url::parse_with_params(
+        QUERY_URL,
+        &[
             ("where", "DATE_FIN >= CURRENT_TIMESTAMP"),
             ("outFields", "*"),
             ("returnGeometry", "true"),
             ("f", "geojson"),
-        ])
-        .send()
-        .await
-    {
+        ],
+    ) {
+        Ok(url) => url,
+        Err(e) => {
+            println!("Error building longueuil query url: {}", e);
+            return;
+        }
+    };
+
+    let response = match client.get(query_url.clone()).send().await {
         Ok(response) => response,
         Err(e) => {
             println!("Error fetching longueuil: {}", e);
@@ -95,19 +101,34 @@ pub async fn fetch_longueuil_data(conn: &sqlx::Pool<Postgres>) {
         }
     };
 
-    if !response.status().is_success() {
+    let body: Value = if response.status().is_success() {
+        match response.json().await {
+            Ok(body) => body,
+            Err(e) => {
+                println!("Error parsing longueuil json: {}", e);
+                return;
+            }
+        }
+    } else {
+        // Le service de Longueuil est derrière un challenge Cloudflare qui
+        // renvoie 403 aux requêtes HTTP simples. On retente avec Chromium
+        // headless, qui exécute le challenge comme un navigateur.
         println!(
-            "Request to longueuil failed with status {}",
+            "Request to longueuil failed with status {}; retrying with headless browser",
             response.status()
         );
-        return;
-    }
-
-    let body: Value = match response.json().await {
-        Ok(body) => body,
-        Err(e) => {
-            println!("Error parsing longueuil json: {}", e);
-            return;
+        match crate::activity_pub::map_image::fetch_text_with_headless(query_url.as_str()).await {
+            Ok(text) => match serde_json::from_str(&text) {
+                Ok(body) => body,
+                Err(e) => {
+                    println!("Error parsing longueuil json from headless browser: {}", e);
+                    return;
+                }
+            },
+            Err(e) => {
+                println!("Headless request to longueuil failed: {:#}", e);
+                return;
+            }
         }
     };
 

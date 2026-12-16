@@ -298,7 +298,7 @@ class SearchResult extends HTMLElement {
         if (!changeStartElement) {
             let result = await fetch(`/point_panel_lng_lat/${lng}/${lat}`);
             let json = await result.json();
-            let pointPanel = new PointPanel(json.name, { lng, lat });
+            let pointPanel = new PointPanel(json.name, { lng, lat }, null, false, null, json);
             document.getElementById("info").innerHTML = '';
             document.getElementById("info").appendChild(pointPanel);
         }

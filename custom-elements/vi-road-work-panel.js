@@ -1,6 +1,3 @@
-import { getViMain } from '/custom-elements/vi-context.js';
-import ViInfo from './vi-info.js';
-
 let html = String.raw;
 
 // Libellés et couleurs des impacts connus.
@@ -76,8 +73,8 @@ export default class RoadWorkPanel extends HTMLElement {
 
     connectedCallback() {
         this.innerHTML = html`
-            <div id="road_work_panel" class="vi-panel">
-                <div style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; border-bottom: 1px solid var(--vi-border, #e5e7eb);">
+            <div id="road_work_panel" style="border-top: 1px solid var(--vi-border, #e5e7eb); padding-top: 0.75rem;">
+                <div style="display: flex; align-items: center; gap: 0.75rem; padding: 0 0.75rem 0.5rem;">
                     <img src="/pub/road-work.png" alt="" style="width: 2rem; height: 2rem; flex-shrink: 0;">
                     <div style="flex: 1; min-width: 0;">
                         <div style="text-transform: uppercase; font-weight: bold;">Travaux</div>
@@ -86,23 +83,13 @@ export default class RoadWorkPanel extends HTMLElement {
                         </div>
                     </div>
                 </div>
-                <div id="road_work_content" style="padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;">
+                <div id="road_work_content" style="padding: 0 0.75rem 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;">
                     <div style="display: flex; justify-content: center; padding: 0.5rem;">
                         <img src="/pub/bars.svg" alt="Chargement" style="height: 1.5rem;">
                     </div>
                 </div>
-                <div style="display: flex; justify-content: center; padding: 0 0.75rem 0.75rem;">
-                    <md-filled-button id="close_button">fermer</md-filled-button>
-                </div>
             </div>
         `;
-
-        this.querySelector("#close_button").addEventListener("click", () => {
-            const viMain = getViMain();
-            const info = viMain.querySelector("#info");
-            info.innerHTML = "";
-            info.appendChild(new ViInfo(null));
-        });
 
         this.load();
     }

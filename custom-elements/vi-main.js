@@ -10,7 +10,6 @@ import '/custom-elements/vi-mobilizon-events.js';
 import '/custom-elements/vi-route-define.js';
 import SegmentPanel from '/custom-elements/vi-segment-panel.js';
 import PointPanel from '/custom-elements/vi-point-panel.js';
-import RoadWorkPanel from '/custom-elements/vi-road-work-panel.js';
 import SnowRemovalPanel from '/custom-elements/vi-snow-removal-panel.js';
 import ReportPanel from '/custom-elements/vi-report-panel.js';
 import '/custom-elements/vi-change-start.js';
@@ -224,7 +223,7 @@ class ViMain extends HTMLElement {
       const loadPointPanel = async () => {
         const response = await fetch(`/point_panel_lng_lat/${pointLng}/${pointLat}`);
         const json = await response.json();
-        const pointPanel = new PointPanel(json.name, { lng: pointLng, lat: pointLat });
+        const pointPanel = new PointPanel(json.name, { lng: pointLng, lat: pointLat }, null, false, null, json);
         this.querySelector("#info").innerHTML = ``;
         this.querySelector("#info").appendChild(pointPanel);
       };
@@ -427,37 +426,37 @@ class ViMain extends HTMLElement {
         this.temp_message = null;
       }
 
-      // Un clic sur une zone rouge de travaux ouvre ses détails. On laisse le
-      // clic aux panneaux de sélection quand l'utilisateur est en train de
-      // choisir un segment ou un nouveau point de départ.
+      // Un clic sur une zone rouge de travaux se comporte comme un clic
+      // ordinaire : il place le pointeur et ouvre le panneau habituel
+      // (itinéraire, signaler, annuler), enrichi des détails des travaux.
+      // On laisse le clic aux panneaux de sélection quand l'utilisateur est en
+      // train de choisir un segment ou un nouveau point de départ.
       const isSelectingSegment =
         !!document.querySelector('vi-segment-panel') ||
         !!document.querySelector('vi-change-start') ||
         this._isReporting ||
-        !!this._firstClick;
+        (!!this._firstClick && !document.getElementById("point_panel"));
       if (!isSelectingSegment && await this.showReportDetails(event)) {
         return;
       }
 
-      if (!isSelectingSegment && await this.showRoadWorkDetails(event)) {
-        return;
-      }
+      const roadWorkIds = isSelectingSegment ? [] : this.getRoadWorkIds(event);
 
-      if (!isSelectingSegment && await this.showSnowRemovalDetails(event)) {
+      if (roadWorkIds.length === 0 && !isSelectingSegment && await this.showSnowRemovalDetails(event)) {
         return;
       }
 
       if (
+        roadWorkIds.length > 0 ||
         document.querySelector('vi-change-start') ||
         document.getElementById("info_panel_up") ||
         document.getElementById("info_panel_down") ||
         document.querySelector('vi-segment-panel') ||
         document.getElementById("layers") ||
         document.getElementById("point_panel") ||
-        document.getElementById("road_work_panel") ||
         document.getElementById("snow_removal_panel")
       ) {
-        this.select(event);
+        this.select(event, roadWorkIds);
       }
     });
 
@@ -621,41 +620,35 @@ class ViMain extends HTMLElement {
   }
 
   /**
-   * Affiche les détails des travaux présents sous le clic.
+   * Retourne les identifiants des travaux présents sous le clic.
    *
    * Seules les couches visibles sont interrogées pour respecter l'affichage de
    * la carte. Une petite marge de 4 px facilite le clic sur les tronçons, qui
    * sont plus fins que les zones.
    *
-   * @returns {Promise<boolean>} vrai si un panneau de travaux a été ouvert
+   * @returns {number[]} identifiants des travaux sous le clic
    */
-  async showRoadWorkDetails(event) {
-    if (!this.map || !event.point) return false;
+  getRoadWorkIds(event) {
+    if (!this.map || !event.point) return [];
 
     const layers = ["road_work", "road_work_line", "road_work_point"].filter(layer => {
       if (!this.map.getLayer(layer)) return false;
       return this.map.getLayoutProperty(layer, "visibility") !== "none";
     });
-    if (layers.length === 0) return false;
+    if (layers.length === 0) return [];
 
     const { x, y } = event.point;
     const features = this.map.queryRenderedFeatures(
       [[x - 4, y - 4], [x + 4, y + 4]],
       { layers }
     );
-    if (features.length === 0) return false;
+    if (features.length === 0) return [];
 
-    const ids = [...new Set(
+    return [...new Set(
       features
         .map(feature => feature.properties?.id)
         .filter(id => id !== undefined && id !== null)
     )];
-    if (ids.length === 0) return false;
-
-    const panel = new RoadWorkPanel(ids);
-    this.querySelector("#info").innerHTML = ``;
-    this.querySelector("#info").appendChild(panel);
-    return true;
   }
 
   /**
@@ -758,7 +751,13 @@ class ViMain extends HTMLElement {
    * @param {Object} event.lngLat - Coordonnées géographiques du clic
    * @param {Object} event.point - Coordonnées pixels du clic (x, y)
    */
-  async select(event) {
+  showPointPanel(lng, lat, name = "", roadWorkIds = []) {
+    const point_panel = new PointPanel(name, { lng, lat, name }, null, false, roadWorkIds);
+    this.querySelector("#info").innerHTML = ``;
+    this.querySelector("#info").appendChild(point_panel);
+  }
+
+  async select(event, roadWorkIds = []) {
     // Éviter les exécutions multiples du même clic
     if (this._isSelecting) {
       return;
@@ -855,6 +854,9 @@ class ViMain extends HTMLElement {
             .setLngLat([event.lngLat.lng, event.lngLat.lat])
             .addTo(this.map);
         }
+
+        // Mettre à jour le panneau (nom, coordonnées et travaux éventuels)
+        this.showPointPanel(event.lngLat.lng, event.lngLat.lat, "", roadWorkIds);
 
         // Mettre à jour l'URL
         this.updateSegmentUrl(event.lngLat.lng, event.lngLat.lat);
@@ -1053,12 +1055,7 @@ class ViMain extends HTMLElement {
       }
 
       // Afficher un point_panel
-      const point_panel = document.createElement("vi-point-panel");
-      point_panel.panel_id = "point_panel";
-      point_panel.coords = { lng: event.lngLat.lng, lat: event.lngLat.lat, name: "" };
-      point_panel.on_cycleway = false;
-      this.querySelector("#info").innerHTML = ``;
-      this.querySelector("#info").appendChild(point_panel);
+      this.showPointPanel(event.lngLat.lng, event.lngLat.lat, "", roadWorkIds);
 
       // Mettre à jour l'URL
       this.updateSegmentUrl(event.lngLat.lng, event.lngLat.lat);

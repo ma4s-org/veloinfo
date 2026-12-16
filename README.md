@@ -49,10 +49,20 @@ machine est publiée.
 La couche des travaux n'est affichée qu'à partir du zoom 11 pour éviter de
 surcharger la carte de loin.
 
-Un clic sur une zone ou un tronçon en travaux ouvre un panneau avec l'impact,
-la période, la rue et la municipalité source. Les travaux qui ne sont pas
-affichés sur la carte (stationnement ou trottoir seulement) n'apparaissent pas
-dans ce panneau.
+Un clic sur une zone ou un tronçon en travaux se comporte comme un clic
+ordinaire : il place le pointeur et propose l'itinéraire, le signalement et
+l'annulation, tout en affichant l'impact, la période, la rue et la municipalité
+source dans le panneau. Les travaux qui ne sont pas affichés sur la carte
+(stationnement ou trottoir seulement) n'apparaissent pas dans ce panneau.
+
+## Points nommés
+
+Un clic sur la carte place le pointeur et affiche les données disponibles sur le
+point nommé le plus proche : nom, catégorie (atelier vélo, eau potable, parking
+vélo, station Bixi, parc, commerce, etc.) et détails OpenStreetMap utiles
+(adresse, horaires, téléphone, site web, capacité, opérateur, accessibilité…).
+Les données proviennent des tags OSM importés dans `name` par `import.lua` et
+exposés par la vue `name_query`.
 
 ## Impact sur les trajets à vélo
 
