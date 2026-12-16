@@ -7,7 +7,12 @@ use super::road_work_import::{
 };
 
 // Couche « Gestion des entraves - Surfaces » du GéoHub de Longueuil.
+const QUERY_HOST: &str = "geomatique.longueuil.quebec";
 const QUERY_URL: &str = "https://geomatique.longueuil.quebec/public/rest/services/Communication/Gestion_des_entraves_Diffusion/FeatureServer/1/query";
+// Le portail et le serveur ArcGIS partagent la même entrée réseau. On résout
+// cette entrée via le portail pour joindre directement le serveur, sans passer
+// par le challenge Cloudflare qui protège `geomatique.longueuil.quebec`.
+const ORIGIN_BOOTSTRAP_HOST: &str = "portailgeo.longueuil.quebec";
 
 const SOURCE: &str = "longueuil";
 
@@ -63,6 +68,53 @@ fn longueuil_impact(properties: &Value) -> &'static str {
     "unknown"
 }
 
+async fn fetch_longueuil_json(
+    client: &reqwest::Client,
+    url: &reqwest::Url,
+) -> Result<Value, String> {
+    let response = client
+        .get(url.clone())
+        .send()
+        .await
+        .map_err(|e| format!("requête: {}", e))?;
+    if !response.status().is_success() {
+        return Err(format!("statut {}", response.status()));
+    }
+    response
+        .json()
+        .await
+        .map_err(|e| format!("réponse JSON: {}", e))
+}
+
+async fn fetch_longueuil_from_origin(url: &reqwest::Url) -> Result<Value, String> {
+    let mut addresses = tokio::net::lookup_host((ORIGIN_BOOTSTRAP_HOST, 443))
+        .await
+        .map_err(|e| format!("résolution de {}: {}", ORIGIN_BOOTSTRAP_HOST, e))?
+        .collect::<Vec<_>>();
+    // Préfère IPv4, puis tente les autres adresses en cas d'échec.
+    addresses.sort_by_key(|address| address.is_ipv6());
+
+    let mut last_error = format!("aucune adresse pour {}", ORIGIN_BOOTSTRAP_HOST);
+    for address in addresses {
+        let client = match reqwest::Client::builder()
+            .timeout(Duration::from_secs(60))
+            .resolve(QUERY_HOST, address)
+            .build()
+        {
+            Ok(client) => client,
+            Err(e) => {
+                last_error = format!("client HTTP: {}", e);
+                continue;
+            }
+        };
+        match fetch_longueuil_json(&client, url).await {
+            Ok(body) => return Ok(body),
+            Err(e) => last_error = e,
+        }
+    }
+    Err(last_error)
+}
+
 /// Télécharge les zones d'entraves en cours de Longueuil, les découpe sur le
 /// réseau routier OSM et remplace les travaux précédemment importés.
 pub async fn fetch_longueuil_data(conn: &sqlx::Pool<Postgres>) {
@@ -93,41 +145,42 @@ pub async fn fetch_longueuil_data(conn: &sqlx::Pool<Postgres>) {
         }
     };
 
-    let response = match client.get(query_url.clone()).send().await {
-        Ok(response) => response,
+    let body: Value = match fetch_longueuil_json(&client, &query_url).await {
+        Ok(body) => body,
         Err(e) => {
-            println!("Error fetching longueuil: {}", e);
-            return;
-        }
-    };
-
-    let body: Value = if response.status().is_success() {
-        match response.json().await {
-            Ok(body) => body,
-            Err(e) => {
-                println!("Error parsing longueuil json: {}", e);
-                return;
-            }
-        }
-    } else {
-        // Le service de Longueuil est derrière un challenge Cloudflare qui
-        // renvoie 403 aux requêtes HTTP simples. On retente avec Chromium
-        // headless, qui exécute le challenge comme un navigateur.
-        println!(
-            "Request to longueuil failed with status {}; retrying with headless browser",
-            response.status()
-        );
-        match crate::activity_pub::map_image::fetch_text_with_headless(query_url.as_str()).await {
-            Ok(text) => match serde_json::from_str(&text) {
+            // Le service de Longueuil est derrière un challenge Cloudflare qui
+            // renvoie 403 aux requêtes HTTP simples. On retente directement
+            // sur l'origine réseau, puis avec Chromium headless en dernier
+            // recours.
+            println!("Request to longueuil failed ({}); retrying via origin", e);
+            match fetch_longueuil_from_origin(&query_url).await {
                 Ok(body) => body,
                 Err(e) => {
-                    println!("Error parsing longueuil json from headless browser: {}", e);
-                    return;
+                    println!(
+                        "Origin request to longueuil failed ({}); retrying with headless browser",
+                        e
+                    );
+                    match crate::activity_pub::map_image::fetch_text_with_headless(
+                        query_url.as_str(),
+                    )
+                    .await
+                    {
+                        Ok(text) => match serde_json::from_str(&text) {
+                            Ok(body) => body,
+                            Err(e) => {
+                                println!(
+                                    "Error parsing longueuil json from headless browser: {}",
+                                    e
+                                );
+                                return;
+                            }
+                        },
+                        Err(e) => {
+                            println!("Headless request to longueuil failed: {:#}", e);
+                            return;
+                        }
+                    }
                 }
-            },
-            Err(e) => {
-                println!("Headless request to longueuil failed: {:#}", e);
-                return;
             }
         }
     };
