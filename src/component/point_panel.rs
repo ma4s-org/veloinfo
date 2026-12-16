@@ -235,6 +235,59 @@ fn bicycle_parking_label(value: &str) -> String {
     }
 }
 
+fn french_opening_hours(value: &str) -> String {
+    fn translate_token(token: &str) -> &str {
+        match token {
+            "Mo" => "Lu",
+            "Tu" => "Ma",
+            "We" => "Me",
+            "Th" => "Je",
+            "Fr" => "Ve",
+            "Su" => "Di",
+            "PH" => "Férié",
+            "SH" => "Vacances scolaires",
+            "off" | "closed" => "fermé",
+            "open" => "ouvert",
+            "24/7" => "24 h/24, 7 j/7",
+            _ => token,
+        }
+    }
+
+    let mut result = String::with_capacity(value.len());
+    let mut chars = value.chars().peekable();
+    let mut in_quotes = false;
+
+    while let Some(c) = chars.next() {
+        if c == '"' {
+            in_quotes = !in_quotes;
+            result.push(c);
+        } else if in_quotes {
+            result.push(c);
+            if c == '\\' {
+                if let Some(next) = chars.next() {
+                    result.push(next);
+                }
+            }
+        } else if c.is_alphanumeric() || c == '_' || c == '/' {
+            let mut token = String::new();
+            token.push(c);
+            while let Some(&next) = chars.peek() {
+                if next.is_alphanumeric() || next == '_' || next == '/' {
+                    token.push(next);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            result.push_str(translate_token(&token));
+        } else {
+            result.push(c);
+        }
+    }
+
+    result
+}
+
 fn website_url(value: &str) -> Option<String> {
     let lower = value.to_lowercase();
     if lower.starts_with("http://") || lower.starts_with("https://") {
@@ -297,7 +350,7 @@ fn details_for(tags: &Value) -> Vec<PointDetail> {
         &mut details,
         "🕒",
         "Horaires",
-        tag(tags, &["opening_hours"]).map(str::to_string),
+        tag(tags, &["opening_hours"]).map(french_opening_hours),
         None,
     );
 
@@ -464,6 +517,22 @@ mod tests {
         assert_eq!(
             category_for(&json!({"leisure": "park"})).as_deref(),
             Some("Parc")
+        );
+    }
+
+    #[test]
+    fn franciser_les_horaires() {
+        assert_eq!(
+            french_opening_hours("Mo-Fr 07:30-17:00; Sa,Su 09:00-17:00"),
+            "Lu-Ve 07:30-17:00; Sa,Di 09:00-17:00"
+        );
+        assert_eq!(
+            french_opening_hours("Mo,We,Fr 09:00-18:00; PH off; 24/7"),
+            "Lu,Me,Ve 09:00-18:00; Férié fermé; 24 h/24, 7 j/7"
+        );
+        assert_eq!(
+            french_opening_hours("Mo-Fr 09:00-17:00 \"sur rendez-vous\""),
+            "Lu-Ve 09:00-17:00 \"sur rendez-vous\""
         );
     }
 
