@@ -22,7 +22,7 @@ export default class RouteSearching extends HTMLElement {
                         </p>
                     </div>
                     <div style="display: flex; flex-direction: row; justify-content: center; gap: 0.5em; padding-bottom: 1em; position: relative;">
-                        <md-outlined-button id="change_start_button" style="position: absolute; left: 1em; transform: scale(0.75); transform-origin: left center; --md-sys-color-primary: #666666;">changer départ</md-outlined-button>
+                        <md-outlined-button id="change_start_button" style="position: absolute; left: 1em; transform: scale(0.75); transform-origin: left center; --md-sys-color-primary: var(--vi-text, #666666);">changer départ</md-outlined-button>
                         <md-filled-button id="cancel_button">annuler</md-filled-button>
                     </div>
                     <md-dialog id="search_position_dialog" style="display: none;">
@@ -31,7 +31,7 @@ export default class RouteSearching extends HTMLElement {
                                 Recherche de votre position
                             </div>
                             <img src="/pub/search_location.png" style="width: 128px; align-self: center;" />
-                            <md-outlined-button id="manual_position_button" style="margin-top: 1em; --md-sys-color-primary: #666666;">entrer votre position manuellement</md-outlined-button>
+                            <md-outlined-button id="manual_position_button" style="margin-top: 1em; --md-sys-color-primary: var(--vi-text, #666666);">entrer votre position manuellement</md-outlined-button>
                         </div>
                     </md-dialog>
                 </div>
@@ -144,10 +144,10 @@ export default class RouteSearching extends HTMLElement {
                             const dialog = this.querySelector("#search_position_dialog");
                             dialog.querySelector("div").innerHTML = `
                                 <div style="display: flex; flex-direction: column; justify-content: center; align-items: center;">
-                                    <div style="align-self: center; color: #d32f2f;">
+                                    <div style="align-self: center; color: var(--vi-danger, #d32f2f);">
                                         Position introuvable: ${error.message || 'timeout'}
                                     </div>
-                                    <md-outlined-button id="manual_position_button" style="margin-top: 1em; --md-sys-color-primary: #666666;">entrer votre position manuellement</md-outlined-button>
+                                    <md-outlined-button id="manual_position_button" style="margin-top: 1em; --md-sys-color-primary: var(--vi-text, #666666);">entrer votre position manuellement</md-outlined-button>
                                 </div>
                             `;
                             // Réattacher le gestionnaire d'événement sur le nouveau bouton

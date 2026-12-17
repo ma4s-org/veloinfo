@@ -39,7 +39,7 @@ export default class ReportPanel extends HTMLElement {
         this.innerHTML = html`
             <div id="report_panel" class="vi-panel" style="z-index: 25; max-width: 500px;">
                 <div style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; border-bottom: 1px solid var(--vi-border, #e5e7eb);">
-                    <span class="material-icons" style="font-size: 2rem; color: #b91c1c;">campaign</span>
+                    <span class="material-icons" style="font-size: 2rem; color: var(--vi-danger, #b91c1c);">campaign</span>
                     <div style="flex: 1; min-width: 0;">
                         <div style="text-transform: uppercase; font-weight: bold;">Signalement</div>
                         <div id="report_subtitle" style="font-size: small; color: var(--vi-text-muted, #6b7280);">
@@ -97,7 +97,7 @@ export default class ReportPanel extends HTMLElement {
 
         content.innerHTML = html`
             <div style="border: 1px solid var(--vi-border, #e5e7eb); border-radius: 0.5rem; padding: 0.625rem; display: flex; flex-direction: column; gap: 0.5rem;">
-                ${!enabled ? html`<div style="font-size: x-small; text-transform: uppercase; color: #6b7280;">Masqué de la carte</div>` : ""}
+                ${!enabled ? html`<div style="font-size: x-small; text-transform: uppercase; color: var(--vi-text-muted, #6b7280);">Masqué de la carte</div>` : ""}
 
                 <div style="font-size: small; color: var(--vi-text-muted, #6b7280);">
                     ${escapeHtml(author)}${date ? ` · ${escapeHtml(date)}` : ""}

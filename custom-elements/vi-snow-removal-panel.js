@@ -5,12 +5,12 @@ let html = String.raw;
 
 // Libellés et couleurs des états renvoyés par la vue snow_removal_status.
 const STATUSES = {
-    in_progress: { label: "En cours", color: "#be185d", icon: "🚜" },
-    planned: { label: "Planifié", color: "#9d174d", icon: "📅" },
-    completed: { label: "Terminé", color: "#16a34a", icon: "✅" },
-    not_planned: { label: "Aucune opération planifiée", color: "#0891b2", icon: "ℹ️" },
-    no_info: { label: "Aucune information", color: "#6b7280", icon: "❔" },
-    other: { label: "Autre information", color: "#6b7280", icon: "ℹ️" }
+    in_progress: { label: "En cours", color: "var(--vi-pink, #be185d)", icon: "🚜" },
+    planned: { label: "Planifié", color: "var(--vi-pink-strong, #9d174d)", icon: "📅" },
+    completed: { label: "Terminé", color: "var(--vi-success, #16a34a)", icon: "✅" },
+    not_planned: { label: "Aucune opération planifiée", color: "var(--vi-info, #0891b2)", icon: "ℹ️" },
+    no_info: { label: "Aucune information", color: "var(--vi-text-muted, #6b7280)", icon: "❔" },
+    other: { label: "Autre information", color: "var(--vi-text-muted, #6b7280)", icon: "ℹ️" }
 };
 
 const QUEBEC_SNOW_URL = "https://www.ville.quebec.qc.ca/citoyens/deneigement/info-deneigement.aspx";
@@ -65,7 +65,7 @@ function sourceFor(group) {
                 Source : Ville de Québec — Info-Déneigement (CC BY 4.0)
             </div>
             <a href="${QUEBEC_SNOW_URL}" target="_blank" rel="noopener noreferrer"
-               style="display: inline-block; margin-top: 0.375rem;">
+               style="display: inline-block; margin-top: 0.375rem; color: var(--vi-link, #1a73e8);">
                 Voir la carte Info-Déneigement
             </a>
         `;
@@ -77,7 +77,7 @@ function sourceFor(group) {
             Source : Info Neige (infoneige.ca) — Ville de Montréal (CC BY 4.0)
         </div>
         <a href="${infoneigeUrl}" target="_blank" rel="noopener noreferrer"
-           style="display: inline-block; margin-top: 0.375rem;">
+           style="display: inline-block; margin-top: 0.375rem; color: var(--vi-link, #1a73e8);">
             Voir les détails sur Info Neige
         </a>
     `;

@@ -19,10 +19,10 @@ export default class ViPhotoScroll extends HTMLElement {
         let html = String.raw;
         this.innerHTML = html`
         <div popover id="photo_scroll_inner" style="height:100%; max-width:100%; display:flex; align-items:center; justify-content:center; z-index:40;">
-            ${previous ? `<button id="previous_button" style="position:absolute; bottom:0; left:0; font-size:1.5rem; background-color: rgba(255,255,255,0.5); padding:2rem; z-index:50;">&lt;</button>` : ''}
-            ${next ? `<button id="next_button" style="position:absolute; bottom:0; right:0; font-size:1.5rem; background-color: rgba(255,255,255,0.5); padding:2rem; z-index:50;">&gt;</button>` : ''}
+            ${previous ? `<button id="previous_button" style="position:absolute; bottom:0; left:0; font-size:1.5rem; background-color: var(--vi-surface, rgba(255,255,255,0.5)); color: var(--vi-text, #1f2937); padding:2rem; z-index:50;">&lt;</button>` : ''}
+            ${next ? `<button id="next_button" style="position:absolute; bottom:0; right:0; font-size:1.5rem; background-color: var(--vi-surface, rgba(255,255,255,0.5)); color: var(--vi-text, #1f2937); padding:2rem; z-index:50;">&gt;</button>` : ''}
             <img src="/images/${photo}.jpeg" style="object-fit:contain; max-height:100%; max-width:100%; height:100%; width:auto;" alt="photo">
-            <button id="close_button" style="position:absolute; top:0; right:0; font-size:1.5rem; background-color: rgba(255,255,255,0.5); padding:2rem; z-index:40;">X</button>
+            <button id="close_button" style="position:absolute; top:0; right:0; font-size:1.5rem; background-color: var(--vi-surface, rgba(255,255,255,0.5)); color: var(--vi-text, #1f2937); padding:2rem; z-index:40;">X</button>
         </div>`;
 
         // attach listeners after rendering (so they're reattached on every render)

@@ -44,11 +44,11 @@ class SegmentPanel extends HTMLElement {
                 </div>` : ''}
                 <input type="hidden" name="way_ids" value="${data.way_ids}">
                 <input type="hidden" name="geom_json" value='${data.geom_json || ""}'>
-                <input type="text" name="user_name" style="border: 2px solid; border-color: #80808099;" placeholder="Nom" value="${data.user_name}">
-                <textarea rows="4" cols="50" name="comment" style="border: 2px solid; border-color: #80808099;" placeholder="Commentaire"></textarea>
+                <input type="text" name="user_name" style="border: 2px solid; border-color: var(--vi-border, #80808099);" placeholder="Nom" value="${data.user_name}">
+                <textarea rows="4" cols="50" name="comment" style="border: 2px solid; border-color: var(--vi-border, #80808099);" placeholder="Commentaire"></textarea>
                 <div style="margin: 0.5rem; display: flex; align-items: center;">
                     <span class="material-icons" id="photo_icon" style="font-size: 1.5rem; cursor: pointer;">add_a_photo</span>
-                    <span id="photo_label" style="font-size: small; color: #6b7280; margin-left: 0.5rem;">Choisissez une photo</span>
+                    <span id="photo_label" style="font-size: small; color: var(--vi-text-muted, #6b7280); margin-left: 0.5rem;">Choisissez une photo</span>
                 </div>
                 <input type="file" id="photo" name="photo" accept="image/*" style="display: none;">
                 <md-dialog id="photo_source_dialog">
@@ -325,7 +325,7 @@ class InfopanelContribution extends HTMLElement {
                     <div style="display: flex; flex-direction: row; align-items: center; justify-content: space-between;">
                         <div style="display: flex; flex-direction: row; align-items: center;">
                             ${photo_path_thumbnail && photo_path_thumbnail !== "null" ? `<img style="width: 2rem; height: 2rem; margin: 0 0.5rem; border-radius: 0.125rem;" src="${photo_path_thumbnail}" alt="photo">` : ''}
-                            <div style="font-size: small; color: #4b5563;">${comment}</div>
+                            <div style="font-size: small; color: var(--vi-text, #4b5563);">${comment}</div>
                         </div>
                         <div style="display: flex; flex-direction: row; align-items: center;">
                             <md-icon-button id="toggle_${report_id}" style="--md-icon-button-icon-size: 1.25rem;" title="${enabled ? 'Masquer de la carte' : 'Afficher sur la carte'}" aria-label="${enabled ? 'Masquer de la carte' : 'Afficher sur la carte'}">
@@ -338,7 +338,7 @@ class InfopanelContribution extends HTMLElement {
                     </div>
                 </div>
             </div>
-            <hr style="border: none; border-bottom: 1px solid #e5e7eb; margin: 0.5rem 0;">
+            <hr style="border: none; border-bottom: 1px solid var(--vi-border, #e5e7eb); margin: 0.5rem 0;">
         `;
 
         // Le bouton Reply a pour ID "reply_{report_id}_{comment_id}" ou "reply_{report_id}" si pas de comment_id

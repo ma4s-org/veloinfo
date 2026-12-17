@@ -97,7 +97,7 @@ class ViRouteVerteSummary extends HTMLElement {
                     <span><b>Total visible</b></span>
                     <span><b id="rv_vis_all">0,0</b> km</span>
                 </div>
-                <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 0.25rem 0;">
+                <hr style="border: none; border-top: 1px solid var(--vi-border, #e5e7eb); margin: 0.25rem 0;">
                 <div style="font-weight: bold; margin-bottom: 0.15rem;">
                     Réseau total
                 </div>

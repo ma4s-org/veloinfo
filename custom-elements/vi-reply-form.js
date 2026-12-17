@@ -61,12 +61,12 @@ export async function showReplyForm(reportId, parentCommentId, onSuccess) {
     const userName = data.user_name || '';
 
     const replyForm = document.createElement('div');
-    replyForm.style.cssText = 'position: absolute; width: 100%; height: 100%; background: white; overflow: auto;';
+    replyForm.style.cssText = 'position: absolute; width: 100%; height: 100%; background: var(--vi-surface, white); color: var(--vi-text, #111827); overflow: auto;';
     replyForm.innerHTML = html`
         <div style="padding: 0.5rem; margin: 0.25rem;">
             <h3 style="margin-bottom: 1rem; text-transform: uppercase;">Répondre au commentaire</h3>
-            <div style="margin-bottom: 1rem; padding: 0.5rem; background: #f3f4f6; border-radius: 0.5rem; border-left: 3px solid #2563eb;">
-                <div style="font-size: small; color: #6b7280; font-weight: bold;">Commentaire original :</div>
+            <div style="margin-bottom: 1rem; padding: 0.5rem; background: var(--vi-surface-2, #f3f4f6); border-radius: 0.5rem; border-left: 3px solid #2563eb;">
+                <div style="font-size: small; color: var(--vi-text-muted, #6b7280); font-weight: bold;">Commentaire original :</div>
                 <div style="font-size: small; margin-top: 0.25rem; font-style: italic;">"${commentToReplyTo || 'Aucun commentaire'}"</div>
                 ${data.photo_path_thumbnail && data.photo_path_thumbnail !== "null" ?
                     `<img style="width: 4rem; height: 4rem; margin-top: 0.5rem; border-radius: 0.25rem;" src="${data.photo_path_thumbnail}" alt="photo">` : ''}
@@ -74,8 +74,8 @@ export async function showReplyForm(reportId, parentCommentId, onSuccess) {
             <form id="reply_form">
                 <input type="hidden" name="report_id" value="${reportId}">
                 ${parentCommentId ? `<input type="hidden" name="parent_comment_id" value="${parentCommentId}">` : ''}
-                <input type="text" name="user_name" style="border: 2px solid; border-color: #80808099; width: 100%; margin-bottom: 0.5rem;" placeholder="Nom" value="${userName}">
-                <textarea rows="4" name="comment" style="border: 2px solid; border-color: #80808099; width: 100%; margin-bottom: 0.5rem;" placeholder="Votre commentaire"></textarea>
+                <input type="text" name="user_name" style="border: 2px solid; border-color: var(--vi-border, #80808099); width: 100%; margin-bottom: 0.5rem;" placeholder="Nom" value="${userName}">
+                <textarea rows="4" name="comment" style="border: 2px solid; border-color: var(--vi-border, #80808099); width: 100%; margin-bottom: 0.5rem;" placeholder="Votre commentaire"></textarea>
                 <div style="text-transform: uppercase; margin: 0.5rem;">
                     <label for="photo">Choisissez une photo :</label>
                     <input type="file" id="photo" name="photo" accept="image/*">

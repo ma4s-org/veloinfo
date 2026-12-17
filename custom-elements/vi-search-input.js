@@ -207,10 +207,10 @@ class SearchResult extends HTMLElement {
                     border-radius: 0.25rem;
                 }
                 search-result div:hover {
-                    background-color: rgba(0, 0, 0, 0.05);
+                    background-color: var(--vi-surface-2, rgba(0, 0, 0, 0.05));
                 }
                 search-result.selected div {
-                    background-color: rgba(0, 0, 0, 0.1);
+                    background-color: var(--vi-surface-2, rgba(0, 0, 0, 0.1));
                 }
                 search-result .circle {
                     background-color: #983f2f;

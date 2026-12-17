@@ -2,13 +2,13 @@ let html = String.raw;
 
 // Libellés et couleurs des impacts connus.
 const IMPACTS = {
-    bike_path: { label: "Piste cyclable touchée", color: "#b91c1c", icon: "🚲" },
-    blocked: { label: "Rue fermée", color: "#b91c1c", icon: "⛔" },
-    traffic: { label: "Circulation touchée", color: "#c2410c", icon: "⚠️" },
-    parking: { label: "Stationnement touché", color: "#4b5563", icon: "🅿️" },
-    sidewalk: { label: "Trottoir touché", color: "#4b5563", icon: "🚶" },
-    other: { label: "Autre impact", color: "#4b5563", icon: "ℹ️" },
-    unknown: { label: "Impact non précisé", color: "#4b5563", icon: "❓" }
+    bike_path: { label: "Piste cyclable touchée", color: "var(--vi-danger, #b91c1c)", icon: "🚲" },
+    blocked: { label: "Rue fermée", color: "var(--vi-danger, #b91c1c)", icon: "⛔" },
+    traffic: { label: "Circulation touchée", color: "var(--vi-warning, #c2410c)", icon: "⚠️" },
+    parking: { label: "Stationnement touché", color: "var(--vi-text-muted, #4b5563)", icon: "🅿️" },
+    sidewalk: { label: "Trottoir touché", color: "var(--vi-text-muted, #4b5563)", icon: "🚶" },
+    other: { label: "Autre impact", color: "var(--vi-text-muted, #4b5563)", icon: "ℹ️" },
+    unknown: { label: "Impact non précisé", color: "var(--vi-text-muted, #4b5563)", icon: "❓" }
 };
 
 const KINDS = {

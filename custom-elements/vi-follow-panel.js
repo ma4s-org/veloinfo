@@ -74,7 +74,7 @@ class FollowPanel extends HTMLElement {
         let innerHTML = html`
             <div class="vi-panel">
                 <div id="follow" style="display: flex; flex-direction: column; justify-content: center;">
-                    <div id="next_street" style="display: flex; flex-direction: row; align-items: baseline; justify-content: center; padding: 0.5em 1em; min-height: 2em; font-size: 1.05em; font-weight: bold; color: #1a73e8; line-height: 1.4; text-align: center;">
+                    <div id="next_street" style="display: flex; flex-direction: row; align-items: baseline; justify-content: center; padding: 0.5em 1em; min-height: 2em; font-size: 1.05em; font-weight: bold; color: var(--vi-link, #1a73e8); line-height: 1.4; text-align: center;">
                     </div>
                     <div style="display: flex;justify-content: center;">
                         <div>

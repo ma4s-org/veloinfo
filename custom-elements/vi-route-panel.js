@@ -180,7 +180,7 @@ class RoutePanel extends HTMLElement {
         // Construire le bouton rapide seulement s'il existe une route rapide
         const errorText = this.getAttribute('error') ? this.getAttribute('error') : '';
         const avoidFerryBtn = hasFerry ? html`
-            <md-outlined-button id="avoid-ferry-btn" style="position: absolute; right: -1em; transform: scale(0.75); transform-origin: left center; --md-sys-color-primary: #666666;">éviter traversier</md-outlined-button>
+            <md-outlined-button id="avoid-ferry-btn" style="position: absolute; right: -1em; transform: scale(0.75); transform-origin: left center; --md-sys-color-primary: var(--vi-text, #666666);">éviter traversier</md-outlined-button>
         ` : '';
         const fastRouteButton = fastCoordinates ? html`
             <md-filled-button id="fast-route-btn"style="--md-sys-color-primary: #ffcbfcff">
@@ -210,7 +210,7 @@ class RoutePanel extends HTMLElement {
                     ${fastRouteButton}
                 </div>
                 <div style="display: flex; flex-direction: row; justify-content: center; gap: 0.5em; padding-bottom: 1em; position: relative;">
-                    <md-outlined-button id="change-start-btn" style="position: absolute; left: 1em; transform: scale(0.75); transform-origin: left center; --md-sys-color-primary: #666666;">changer départ</md-outlined-button>
+                    <md-outlined-button id="change-start-btn" style="position: absolute; left: 1em; transform: scale(0.75); transform-origin: left center; --md-sys-color-primary: var(--vi-text, #666666);">changer départ</md-outlined-button>
                     <md-filled-button id="cancel-btn">annuler</md-filled-button>
                     ${avoidFerryBtn}
                 </div>

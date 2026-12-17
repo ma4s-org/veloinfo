@@ -434,6 +434,25 @@ class ViUsage extends HTMLElement {
           --usage-bar-hover: rgb(147 197 253);
         }
 
+        :root[data-theme="dark"] vi-usage .usage-badge.live,
+        :root[data-theme="dark"] vi-usage .usage-badge.completed {
+          border-color: rgb(74 222 128 / 0.4);
+          background: rgb(34 197 94 / 0.15);
+          color: rgb(134 239 172);
+        }
+
+        :root[data-theme="dark"] vi-usage .usage-badge.abandoned {
+          border-color: rgb(248 113 113 / 0.4);
+          background: rgb(239 68 68 / 0.15);
+          color: rgb(252 165 165);
+        }
+
+        :root[data-theme="dark"] vi-usage .usage-badge.following {
+          border-color: rgb(96 165 250 / 0.4);
+          background: rgb(59 130 246 / 0.15);
+          color: rgb(147 197 253);
+        }
+
         vi-usage .usage-traffic-card {
           margin: 0 24px 16px;
           padding: 14px 16px 10px;

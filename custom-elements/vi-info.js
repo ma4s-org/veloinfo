@@ -11,7 +11,7 @@ function renderReplies(replies, report_id, depth, parentId) {
     return replies.map(reply => html`
         <div style="padding: 0.5rem; margin-left: ${indent}rem; border-left: 2px solid #2563eb; margin-top: 0.5rem; display: flex; justify-content: space-between; align-items: flex-start;">
             <div style="flex: 1;">
-                <div style="font-size: small; color: #6b7280;">
+                <div style="font-size: small; color: var(--vi-text-muted, #6b7280);">
                     <span style="font-weight: bold;">${reply.user_name || 'Anonyme'}</span>
                     <span style="margin-left: 0.5rem;">${reply.timeago}</span>
                 </div>
@@ -61,7 +61,7 @@ export default class ViInfo extends HTMLElement {
         </div>
         <div style="overflow: auto; flex: 1;">
           ${data.contributions?.map(contribution => html`
-            <div style="padding: 0.5rem; border-bottom: 1px solid #e5e7eb;">
+            <div style="padding: 0.5rem; border-bottom: 1px solid var(--vi-border, #e5e7eb);">
               <infopanel-contribution
                   comment-id="${contribution.id || ''}"
                   created_at="${contribution.created_at}"

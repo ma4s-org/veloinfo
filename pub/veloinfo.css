@@ -23,6 +23,13 @@ body {
 :root {
     --md-sys-color-primary: rgb(94 234 212);
     --md-sys-color-on-primary: rgb(19 105 89);
+    --vi-link: rgb(26 115 232);
+    --vi-danger: rgb(185 28 28);
+    --vi-warning: rgb(194 65 12);
+    --vi-success: rgb(22 163 74);
+    --vi-info: rgb(8 145 178);
+    --vi-pink: rgb(190 24 93);
+    --vi-pink-strong: rgb(157 23 77);
 }
 
 /* Dark theme */
@@ -33,6 +40,13 @@ body {
     --vi-text: rgb(229 229 234);
     --vi-text-muted: rgb(161 161 170);
     --vi-border: rgb(63 63 70);
+    --vi-link: rgb(147 197 253);
+    --vi-danger: rgb(248 113 113);
+    --vi-warning: rgb(251 146 60);
+    --vi-success: rgb(74 222 128);
+    --vi-info: rgb(34 211 238);
+    --vi-pink: rgb(244 114 182);
+    --vi-pink-strong: rgb(249 168 212);
     color-scheme: dark;
 
     --md-sys-color-surface: rgb(30 30 38);
@@ -80,9 +94,50 @@ h3 {
     font-weight: bold;
 }
 
+/* Popups MapLibre : le fond blanc par défaut ne suit pas le thème sombre.
+   Sans couleur explicite, le texte hérite de --vi-text (clair) et devient
+   illisible. On applique donc le fond et la couleur du thème courant. */
+.maplibregl-popup-content {
+    background: var(--vi-surface, #fff);
+    color: var(--vi-text, #1f2937);
+}
+
 .maplibregl-popup-content a {
     color: rgb(94 94 94);
     text-decoration: underline;
+}
+
+:root[data-theme="dark"] .maplibregl-popup-content a {
+    color: var(--vi-link);
+}
+
+.maplibregl-popup-close-button {
+    color: var(--vi-text-muted, #6b7280);
+}
+
+.maplibregl-popup-close-button:hover {
+    background-color: var(--vi-surface-2, rgb(0 0 0 / 0.05));
+    color: var(--vi-text, #1f2937);
+}
+
+.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+    border-bottom-color: var(--vi-surface, #fff);
+}
+
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+    border-top-color: var(--vi-surface, #fff);
+}
+
+.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+    border-right-color: var(--vi-surface, #fff);
+}
+
+.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+    border-left-color: var(--vi-surface, #fff);
 }
 
 /* Panel Style - Used for many panels in the app */

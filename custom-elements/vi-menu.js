@@ -23,6 +23,10 @@ class ViMenu extends HTMLElement {
                     width: 25em;
                 }
 
+                vi-menu md-menu-item a {
+                    color: inherit;
+                }
+
                 vi-menu #fediverse-label {
                     min-width: 0;
                     overflow-wrap: anywhere;
@@ -117,7 +121,7 @@ class ViMenu extends HTMLElement {
                     </a>
                 </md-menu-item>
                     <a href="https://openstreetmap.org/copyright" target="_blank">
-                        <div style="font-size: 0.75em; color: gray; margin-top: 0.5em;">
+                        <div style="font-size: 0.75em; color: var(--vi-text-muted, gray); margin-top: 0.5em;">
                             Les données cartographiques sont fournies par OpenStreetMap
                         </div>
                     </a>
@@ -209,7 +213,7 @@ class ViMenu extends HTMLElement {
         if (fediverseStatus === 'error') {
           this.fediverseDialog.querySelector('#fediverse-content').insertAdjacentHTML(
             'afterbegin',
-            '<p style="color: #b91c1c; margin: 0 0 1rem;">La connexion a échoué. Vérifiez le domaine de votre instance et réessayez.</p>'
+            '<p style="color: var(--vi-danger, #b91c1c); margin: 0 0 1rem;">La connexion a échoué. Vérifiez le domaine de votre instance et réessayez.</p>'
           );
         }
         this.fediverseDialog.show();
@@ -268,8 +272,8 @@ class ViMenu extends HTMLElement {
       label.classList.add('is-account');
       content.innerHTML = `
         <p>Vos nouveaux signalements sont publiés automatiquement sur
-          <a href="${profileUrl}" target="_blank" rel="noopener noreferrer">@${acct}</a>.</p>
-        <p style="color: #6b7280; font-size: small;">
+          <a href="${profileUrl}" target="_blank" rel="noopener noreferrer" style="color: var(--vi-link, #1a73e8);">@${acct}</a>.</p>
+        <p style="color: var(--vi-text-muted, #6b7280); font-size: small;">
           Les commentaires et réponses restent fédérés par le compte Vélo info.
         </p>
         <md-outlined-button id="fediverse-disconnect">Se déconnecter</md-outlined-button>
@@ -297,7 +301,7 @@ class ViMenu extends HTMLElement {
               placeholder="mastodon.social, masto.bike…" required></md-outlined-text-field>
           <md-filled-button type="submit">Continuer vers mon instance</md-filled-button>
         </form>
-        <p style="color: #6b7280; font-size: small;">
+        <p style="color: var(--vi-text-muted, #6b7280); font-size: small;">
           Vélo info ne reçoit jamais votre mot de passe : vous autorisez
           l'application directement sur votre instance.
         </p>
