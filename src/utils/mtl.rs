@@ -70,11 +70,26 @@ fn impact_priority(impact: &str) -> u8 {
     }
 }
 
+/// Vrai si un champ `...BlockedType` de Montréal indique une entrave.
+///
+/// Contrairement aux sous-impacts de tronçon, ces champs sont de simples
+/// chaînes (`blocked`, `closed`, `obstructed`, `noImpact`, ...).
+fn string_is_blocked(value: Option<&Value>) -> bool {
+    value
+        .and_then(Value::as_str)
+        .is_some_and(|blocked| !blocked.is_empty() && blocked != "noImpact")
+}
+
 /// Renvoie l'impact global du permis et le détail par tronçon de rue.
 ///
 /// Le détail sert à l'import SQL pour rattacher chaque ligne OSM à l'impact du
 /// tronçon correspondant. Si la source ne fournit pas le champ, on renvoie
 /// `unknown` pour ne pas masquer le travail.
+///
+/// Certains permis ne concernent ni rue ni trottoir : ils ferment un parc ou
+/// une ruelle. Ils n'ont alors aucun tronçon dans
+/// `occupancyImpactImpactsOfSection`, mais leur géométrie peut couvrir une
+/// piste cyclable (par exemple la piste du parc linéaire Boulevard Ville-Marie).
 fn montreal_impacts(properties: &Value) -> (String, Vec<Value>) {
     let sections = properties
         .get("occupancyImpactImpactsOfSection")
@@ -84,14 +99,21 @@ fn montreal_impacts(properties: &Value) -> (String, Vec<Value>) {
             _ => None,
         });
 
-    let Some(sections) = sections else {
-        return ("unknown".to_string(), Vec::new());
-    };
+    let area_blocked = string_is_blocked(properties.get("occupancyImpactParkImpactBlockedType"))
+        || string_is_blocked(properties.get("occupancyImpactAlleyBlockedType"));
 
-    let mut summary = "other".to_string();
+    if sections.is_none() && !area_blocked {
+        return ("unknown".to_string(), Vec::new());
+    }
+
+    let mut summary = if area_blocked {
+        "blocked".to_string()
+    } else {
+        "other".to_string()
+    };
     let mut details = Vec::new();
 
-    for section in &sections {
+    for section in sections.as_deref().unwrap_or(&[]) {
         let impact = section_impact(section);
         if impact == "other" {
             continue;
@@ -322,5 +344,44 @@ mod tests {
 
         assert_eq!(summary, "unknown");
         assert!(details.is_empty());
+    }
+
+    #[test]
+    fn fermeture_de_parc_sans_troncon_est_bloquante() {
+        let properties = json!({
+            "occupancyImpactImpactsOfSection": "[]",
+            "occupancyImpactParkImpactBlockedType": "closed",
+            "affectedArea": "[\"park\"]"
+        });
+
+        let (summary, details) = montreal_impacts(&properties);
+
+        assert_eq!(summary, "blocked");
+        assert!(details.is_empty());
+    }
+
+    #[test]
+    fn fermeture_de_ruelle_sans_troncon_est_bloquante() {
+        let properties = json!({
+            "occupancyImpactImpactsOfSection": "[]",
+            "occupancyImpactAlleyBlockedType": "blocked"
+        });
+
+        let (summary, details) = montreal_impacts(&properties);
+
+        assert_eq!(summary, "blocked");
+        assert!(details.is_empty());
+    }
+
+    #[test]
+    fn un_parc_non_touche_ne_masque_pas_un_troncon() {
+        let properties = json!({
+            "occupancyImpactImpactsOfSection": "[]",
+            "occupancyImpactParkImpactBlockedType": "noImpact"
+        });
+
+        let (summary, _) = montreal_impacts(&properties);
+
+        assert_eq!(summary, "other");
     }
 }

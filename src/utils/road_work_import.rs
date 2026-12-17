@@ -161,11 +161,14 @@ roads AS (
             t.name AS road_name,
             t.geom
         FROM transportation AS t, work_extent AS e
+        -- `construction` est indispensable : une rue déjà fermée ou en chantier
+        -- est souvent taguée ainsi dans OSM, et on veut quand même y rattacher
+        -- les travaux (rue des Seigneurs à Montréal, par exemple).
         WHERE t.highway IN (
             'residential', 'tertiary', 'secondary', 'primary', 'unclassified',
             'service', 'living_street', 'pedestrian', 'trunk', 'motorway',
             'trunk_link', 'motorway_link', 'primary_link', 'secondary_link',
-            'tertiary_link'
+            'tertiary_link', 'construction'
         )
           AND t.geom && e.geom
 
@@ -413,11 +416,14 @@ route AS (
             COALESCE(t.name, t.way_id::text) AS name,
             t.geom
         FROM transportation AS t, work_extent AS e
+        -- `construction` est indispensable : une rue déjà fermée ou en chantier
+        -- est souvent taguée ainsi dans OSM, et on veut quand même y rattacher
+        -- les travaux (rue des Seigneurs à Montréal, par exemple).
         WHERE t.highway IN (
             'residential', 'tertiary', 'secondary', 'primary', 'unclassified',
             'service', 'living_street', 'pedestrian', 'trunk', 'motorway',
             'trunk_link', 'motorway_link', 'primary_link', 'secondary_link',
-            'tertiary_link'
+            'tertiary_link', 'construction'
         )
           AND t.geom && e.geom
     ) AS roads
