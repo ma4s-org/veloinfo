@@ -1052,7 +1052,7 @@ class ViUsage extends HTMLElement {
         }
 
         vi-usage .usage-detail {
-          margin: 6px;
+          margin: 2px 0 4px;
           padding: 12px 14px;
           border: 1px solid var(--vi-border, rgb(228 228 231));
           border-radius: 12px;
@@ -1396,8 +1396,9 @@ class ViUsage extends HTMLElement {
             <h2>Sessions</h2>
             <span class="usage-sessions-count" id="usage-sessions-count"></span>
           </div>
-          <div class="usage-detail" id="usage-detail" hidden></div>
-          <div class="usage-sessions-list" id="usage-sessions-list"></div>
+          <div class="usage-sessions-list" id="usage-sessions-list">
+            <div class="usage-detail" id="usage-detail" hidden></div>
+          </div>
         </aside>
       </div>
 
@@ -2485,13 +2486,17 @@ class ViUsage extends HTMLElement {
         : `${numberFormat.format(total)} session${total > 1 ? 's' : ''}`)
       : '';
 
+    const detail = this.querySelector('#usage-detail');
+
     if (total === 0) {
       list.innerHTML = '<div class="usage-empty-list">Aucune session sur cette période.</div>';
+      if (detail) list.appendChild(detail);
       return;
     }
 
     const now = Date.now();
     const fragment = document.createDocumentFragment();
+    let detailPlaced = false;
 
     this.sessions.slice(0, shown).forEach((session) => {
       const ageSeconds = (now - new Date(session.last_seen).getTime()) / 1000;
@@ -2521,7 +2526,15 @@ class ViUsage extends HTMLElement {
       `;
       item.addEventListener('click', () => this.selectSession(session));
       fragment.appendChild(item);
+      if (detail && this.selected?.id === session.id) {
+        // Le détail s'affiche sous la session choisie pour que celle-ci ne
+        // soit pas déplacée par son ouverture.
+        fragment.appendChild(detail);
+        detailPlaced = true;
+      }
     });
+
+    if (detail && !detailPlaced) fragment.appendChild(detail);
 
     list.replaceChildren(fragment);
   }
