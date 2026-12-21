@@ -206,7 +206,11 @@ fn get_local_road_cost(edge: &EdgePoint) -> Option<f64> {
     if edge.lcn {
         base -= 0.2
     }
-    if edge.bicycle == Some(Bicycle::Yes) || edge.bicycle == Some(Bicycle::Designated) {
+    if edge.bicycle == Some(Bicycle::Designated) {
+        // Une voie explicitement désignée pour les vélos doit être nettement
+        // plus attrayante qu'une route locale ordinaire (ex. Glen Path Hill).
+        base -= 1.0;
+    } else if edge.bicycle == Some(Bicycle::Yes) {
         base -= 0.2;
     }
     if edge.bicycle == Some(Bicycle::Dismount) {
@@ -249,6 +253,7 @@ fn get_cost(fast_or_safe: FastOrSafe, edge: &EdgePoint, allow_ferry: bool) -> f6
 
     if (edge.access == Some(Access::Private) || edge.informal)
         && edge.bicycle != Some(Bicycle::Yes)
+        && edge.bicycle != Some(Bicycle::Designated)
     {
         return 10000.0;
     }
@@ -271,7 +276,7 @@ fn get_cost(fast_or_safe: FastOrSafe, edge: &EdgePoint, allow_ferry: bool) -> f6
             return 10000.0;
         }
     } else if edge.highway == Some(Highway::Path) {
-        if edge.bicycle == Some(Bicycle::Yes) {
+        if edge.bicycle == Some(Bicycle::Yes) || edge.bicycle == Some(Bicycle::Designated) {
             1.1
         } else if edge.bicycle == Some(Bicycle::Dismount)
             || edge.bicycle == Some(Bicycle::Discouraged)
@@ -403,6 +408,52 @@ mod tests {
         };
         let cost = get_cost(FastOrSafe::Safe, &edge, true);
         assert_eq!(cost, 10000.0);
+    }
+
+    #[test]
+    fn test_access_private_with_bicycle_designated_is_allowed() {
+        let edge = EdgePoint {
+            access: Some(crate::db::edge::Access::Private),
+            bicycle: Some(crate::db::edge::Bicycle::Designated),
+            highway: Some(crate::db::edge::Highway::Service),
+            ..EdgePoint::default()
+        };
+        let cost = get_cost(FastOrSafe::Safe, &edge, true);
+        assert!(cost < 10000.0);
+    }
+
+    #[test]
+    fn test_designated_service_is_cheaper_than_regular_service() {
+        let designated = EdgePoint {
+            bicycle: Some(crate::db::edge::Bicycle::Designated),
+            highway: Some(crate::db::edge::Highway::Service),
+            ..EdgePoint::default()
+        };
+        let regular = EdgePoint {
+            highway: Some(crate::db::edge::Highway::Service),
+            ..EdgePoint::default()
+        };
+        assert!(
+            get_cost(FastOrSafe::Safe, &designated, true)
+                < get_cost(FastOrSafe::Safe, &regular, true)
+        );
+    }
+
+    #[test]
+    fn test_designated_path_is_cheaper_than_regular_path() {
+        let designated = EdgePoint {
+            bicycle: Some(crate::db::edge::Bicycle::Designated),
+            highway: Some(crate::db::edge::Highway::Path),
+            ..EdgePoint::default()
+        };
+        let regular = EdgePoint {
+            highway: Some(crate::db::edge::Highway::Path),
+            ..EdgePoint::default()
+        };
+        assert!(
+            get_cost(FastOrSafe::Safe, &designated, true)
+                < get_cost(FastOrSafe::Safe, &regular, true)
+        );
     }
 
     #[test]

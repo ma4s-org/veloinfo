@@ -97,7 +97,9 @@ const ROUTABLE_EDGE_FILTER: &str = r#"
         AND (e.tags->>'highway' != 'elevator')
         AND (e.tags->>'footway' IS NULL OR e.tags->>'footway' != 'sidewalk')
         AND (e.tags->>'indoor' IS NULL OR (e.tags->>'indoor' != 'yes' AND e.tags->>'indoor' != 'room'))
-        AND (e.tags->>'access' IS NULL or e.tags->>'access' in ('customers'))
+        AND (e.tags->>'access' IS NULL
+            or e.tags->>'access' in ('customers')
+            or (e.tags->>'access' = 'private' AND e.tags->>'bicycle' IN ('yes', 'designated')))
 "#;
 
 /// Extrait le nom depuis les tags OSM. Essaie `name`, puis `name:fr`, puis `ref`.
