@@ -1052,11 +1052,19 @@ class ViUsage extends HTMLElement {
         }
 
         vi-usage .usage-detail {
-          margin: 2px 0 4px;
+          position: absolute;
+          top: 10px;
+          left: 10px;
+          z-index: 5;
+          width: min(310px, calc(100% - 20px));
+          max-height: calc(100% - 20px);
+          overflow-y: auto;
+          overscroll-behavior: contain;
           padding: 12px 14px;
           border: 1px solid var(--vi-border, rgb(228 228 231));
           border-radius: 12px;
-          background: var(--vi-surface-2, rgb(250 250 250));
+          background: var(--vi-surface, white);
+          box-shadow: 0 4px 18px rgb(0 0 0 / 0.2);
         }
 
         vi-usage .usage-detail[hidden] {
@@ -1388,6 +1396,7 @@ class ViUsage extends HTMLElement {
               <span><i style="background: rgb(148 163 184)"></i> Plus ancien</span>
               <span id="usage-visitor-legend" hidden><i style="background: rgb(249 115 22)"></i> Sessions du visiteur</span>
             </div>
+            <div class="usage-detail" id="usage-detail" hidden></div>
           </div>
         </section>
 
@@ -1396,9 +1405,7 @@ class ViUsage extends HTMLElement {
             <h2>Sessions</h2>
             <span class="usage-sessions-count" id="usage-sessions-count"></span>
           </div>
-          <div class="usage-sessions-list" id="usage-sessions-list">
-            <div class="usage-detail" id="usage-detail" hidden></div>
-          </div>
+          <div class="usage-sessions-list" id="usage-sessions-list"></div>
         </aside>
       </div>
 
@@ -1744,6 +1751,16 @@ class ViUsage extends HTMLElement {
     }
   }
 
+  mapDetailPadding() {
+    const container = this.map.getContainer();
+    const width = container.clientWidth || 0;
+    const detail = this.querySelector('#usage-detail');
+    const panel = detail && !detail.hidden ? detail.offsetWidth + 20 : 0;
+    // Décale le point sélectionné à droite du panneau de détail superposé.
+    const left = width > 0 ? Math.min(panel, width * 0.45) : 0;
+    return { top: 0, right: 0, bottom: 0, left };
+  }
+
   findVisitorSession(id) {
     if (!id) return null;
     const visitorId = this.selected?.visitor_id;
@@ -1793,7 +1810,12 @@ class ViUsage extends HTMLElement {
       const bounds = new maplibregl.LngLatBounds();
       features.forEach((feature) => bounds.extend(feature.geometry.coordinates));
       this.map.stop();
-      this.map.fitBounds(bounds, { padding: 70, maxZoom: 12, duration: 600 });
+      const panel = this.mapDetailPadding().left;
+      this.map.fitBounds(bounds, {
+        padding: { top: 70, right: 70, bottom: 70, left: 70 + panel },
+        maxZoom: 12,
+        duration: 600,
+      });
       this.visitorFitId = visitorId;
     } else if (this.visitorFitId !== visitorId) {
       // Une seule session : `selectSession` a déjà centré la carte dessus.
@@ -2486,17 +2508,13 @@ class ViUsage extends HTMLElement {
         : `${numberFormat.format(total)} session${total > 1 ? 's' : ''}`)
       : '';
 
-    const detail = this.querySelector('#usage-detail');
-
     if (total === 0) {
       list.innerHTML = '<div class="usage-empty-list">Aucune session sur cette période.</div>';
-      if (detail) list.appendChild(detail);
       return;
     }
 
     const now = Date.now();
     const fragment = document.createDocumentFragment();
-    let detailPlaced = false;
 
     this.sessions.slice(0, shown).forEach((session) => {
       const ageSeconds = (now - new Date(session.last_seen).getTime()) / 1000;
@@ -2526,15 +2544,7 @@ class ViUsage extends HTMLElement {
       `;
       item.addEventListener('click', () => this.selectSession(session));
       fragment.appendChild(item);
-      if (detail && this.selected?.id === session.id) {
-        // Le détail s'affiche sous la session choisie pour que celle-ci ne
-        // soit pas déplacée par son ouverture.
-        fragment.appendChild(detail);
-        detailPlaced = true;
-      }
     });
-
-    if (detail && !detailPlaced) fragment.appendChild(detail);
 
     list.replaceChildren(fragment);
   }
@@ -2699,6 +2709,7 @@ class ViUsage extends HTMLElement {
       this.map.flyTo({
         center: [session.lng, session.lat],
         zoom: Math.max(this.map.getZoom(), 12),
+        padding: this.mapDetailPadding(),
         duration: 700,
       });
     }
