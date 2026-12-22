@@ -288,6 +288,10 @@ struct RouteRow {
     start_lng: f64,
     end_lat: f64,
     end_lng: f64,
+    start_city: Option<String>,
+    end_city: Option<String>,
+    start_place: Option<String>,
+    end_place: Option<String>,
     safe_distance_km: Option<f64>,
     fast_distance_km: Option<f64>,
     chosen_route: Option<String>,
@@ -307,6 +311,10 @@ struct RouteJson {
     start_lng: f64,
     end_lat: f64,
     end_lng: f64,
+    start_city: Option<String>,
+    end_city: Option<String>,
+    start_place: Option<String>,
+    end_place: Option<String>,
     safe_distance_km: Option<f64>,
     fast_distance_km: Option<f64>,
     chosen_route: Option<String>,
@@ -1281,6 +1289,10 @@ pub async fn usage_routes(
                r.start_lng,
                r.end_lat,
                r.end_lng,
+               start_city.name as start_city,
+               end_city.name as end_city,
+               start_place.name as start_place,
+               end_place.name as end_place,
                r.safe_distance_km,
                r.fast_distance_km,
                r.chosen_route,
@@ -1292,6 +1304,70 @@ pub async fn usage_routes(
                s.os
         from usage_route r
         left join usage_session s on s.id = r.session_id
+        left join lateral (
+            select name
+            from city
+            where name is not null and name <> ''
+            order by geom <-> ST_Transform(
+                ST_SetSRID(ST_MakePoint(r.start_lng, r.start_lat), 4326),
+                3857
+            )
+            limit 1
+        ) start_city on true
+        left join lateral (
+            select name
+            from city
+            where name is not null and name <> ''
+            order by geom <-> ST_Transform(
+                ST_SetSRID(ST_MakePoint(r.end_lng, r.end_lat), 4326),
+                3857
+            )
+            limit 1
+        ) end_city on true
+        left join lateral (
+            select nq.name
+            from name_query nq
+            where start_city.name is not null
+              and start_city.name = end_city.name
+              and nq.name is not null
+              and btrim(nq.name) <> ''
+              and nq.name <> start_city.name
+              and ST_DWithin(
+                  nq.geom,
+                  ST_Transform(
+                      ST_SetSRID(ST_MakePoint(r.start_lng, r.start_lat), 4326),
+                      3857
+                  ),
+                  1000
+              )
+            order by nq.geom <-> ST_Transform(
+                ST_SetSRID(ST_MakePoint(r.start_lng, r.start_lat), 4326),
+                3857
+            )
+            limit 1
+        ) start_place on true
+        left join lateral (
+            select nq.name
+            from name_query nq
+            where start_city.name is not null
+              and start_city.name = end_city.name
+              and nq.name is not null
+              and btrim(nq.name) <> ''
+              and nq.name <> start_city.name
+              and ST_DWithin(
+                  nq.geom,
+                  ST_Transform(
+                      ST_SetSRID(ST_MakePoint(r.end_lng, r.end_lat), 4326),
+                      3857
+                  ),
+                  1000
+              )
+            order by nq.geom <-> ST_Transform(
+                ST_SetSRID(ST_MakePoint(r.end_lng, r.end_lat), 4326),
+                3857
+            )
+            limit 1
+        ) end_place on true
         where r.created_at > coalesce($1::timestamptz, 'epoch'::timestamptz)
         order by r.created_at desc
         limit 200
@@ -1332,6 +1408,10 @@ pub async fn usage_routes(
             start_lng: round_3(row.start_lng),
             end_lat: round_3(row.end_lat),
             end_lng: round_3(row.end_lng),
+            start_city: row.start_city,
+            end_city: row.end_city,
+            start_place: row.start_place,
+            end_place: row.end_place,
             safe_distance_km: row.safe_distance_km,
             fast_distance_km: row.fast_distance_km,
             chosen_route: row.chosen_route,

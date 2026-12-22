@@ -158,6 +158,12 @@ function formatKm(value) {
     : '—';
 }
 
+function routePlace(city, lat, lng) {
+  if (city) return city;
+  if (lat == null || lng == null) return '—';
+  return `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+}
+
 function scoreLabel(score) {
   return Number.isFinite(score) && score >= 0 && score <= 1
     ? `${Math.round(score * 100)} %`
@@ -2365,8 +2371,18 @@ class ViUsage extends HTMLElement {
     empty.hidden = true;
 
     body.innerHTML = routes.map((route) => {
-      const start = `${route.start_lat.toFixed(3)}, ${route.start_lng.toFixed(3)}`;
-      const end = `${route.end_lat.toFixed(3)}, ${route.end_lng.toFixed(3)}`;
+      const sameCity = route.start_city
+        && route.start_city === route.end_city;
+      const start = routePlace(
+        sameCity && route.start_place ? route.start_place : route.start_city,
+        route.start_lat,
+        route.start_lng,
+      );
+      const end = routePlace(
+        sameCity && route.end_place ? route.end_place : route.end_city,
+        route.end_lat,
+        route.end_lng,
+      );
       let chosenDistance = null;
       if (route.chosen_route === 'safe') chosenDistance = route.safe_distance_km;
       else if (route.chosen_route === 'fast') chosenDistance = route.fast_distance_km;
