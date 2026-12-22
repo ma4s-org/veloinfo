@@ -2714,7 +2714,14 @@ class ViUsage extends HTMLElement {
       });
     }
 
-    this.popup = new maplibregl.Popup({ offset: 14, maxWidth: '320px' })
+    // `focusAfterOpen` (actif par défaut) donne le focus au bouton de fermeture
+    // du popup. Si la carte est hors écran (sélection depuis la liste des
+    // sessions), le navigateur défile alors la page jusqu'à la carte.
+    this.popup = new maplibregl.Popup({
+      offset: 14,
+      maxWidth: '320px',
+      focusAfterOpen: false,
+    })
       .setLngLat([session.lng, session.lat])
       .setHTML(buildPopupHtml(session))
       .addTo(this.map);
