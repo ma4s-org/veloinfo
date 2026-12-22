@@ -182,8 +182,10 @@ pas l'en-tête `Do Not Track`.
 
 Le tableau de bord `/stats` se rafraîchit toutes les 15 secondes. Il affiche la
 carte des dernières zones consultées, les sessions en direct (activité dans les
-cinq dernières minutes), les pages vues et les actions des 24 heures, un
-graphique du trafic par jour, semaine ou mois, ainsi que le détail de chaque
+cinq dernières minutes), les pages vues et les actions des 24 heures, la part
+des plateformes (appareil, système d’exploitation et navigateur), un graphique
+du trafic par jour,
+semaine ou mois, ainsi que le détail de chaque
 session (durée, appareil, navigateur, langue, zone et référent). Le détail d'une
 session liste aussi les autres sessions du même visiteur anonyme et les affiche
 sur la carte (points orange), y compris celles qui sortent de la période

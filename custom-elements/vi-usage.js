@@ -58,6 +58,16 @@ function describeClient(session) {
   return parts.length ? parts.join(' · ') : 'Appareil inconnu';
 }
 
+function platformLabel(platform) {
+  const labels = {
+    ordinateur: 'Ordinateur',
+    mobile: 'Mobile',
+    tablette: 'Tablette',
+    inconnu: 'Inconnu',
+  };
+  return labels[platform] || platform;
+}
+
 function positionText(session) {
   if (session.lat == null || session.lng == null) return 'Position inconnue';
   const zoom = session.zoom == null ? '?' : Math.round(session.zoom);
@@ -215,6 +225,7 @@ class ViUsage extends HTMLElement {
     this.traffic = null;
     this.trafficRequestId = 0;
     this.lastTrafficAt = 0;
+    this.platformWindow = '24h';
     this.routeWindow = '24h';
     this.routes = null;
     this.routesRequestId = 0;
@@ -253,6 +264,10 @@ class ViUsage extends HTMLElement {
     const requestedPeriod = params.get('period');
     if (['day', 'week', 'month'].includes(requestedPeriod)) {
       this.trafficPeriod = requestedPeriod;
+    }
+    const requestedPlatformWindow = params.get('platforms_window');
+    if (['24h', '7d', 'all'].includes(requestedPlatformWindow)) {
+      this.platformWindow = requestedPlatformWindow;
     }
 
     this.render();
@@ -459,12 +474,78 @@ class ViUsage extends HTMLElement {
           color: rgb(147 197 253);
         }
 
-        vi-usage .usage-traffic-card {
+        vi-usage .usage-traffic-card,
+        vi-usage .usage-platforms-card {
           margin: 0 24px 16px;
           padding: 14px 16px 10px;
           border: 1px solid var(--vi-border, rgb(228 228 231));
           border-radius: 16px;
           background: var(--vi-surface, white);
+        }
+
+        vi-usage .usage-platform-groups {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+          gap: 16px 24px;
+          padding-bottom: 4px;
+        }
+
+        vi-usage .usage-platform-group h3 {
+          margin: 0 0 8px;
+          color: var(--vi-text-muted, rgb(82 82 91));
+          font-size: 0.72rem;
+          font-weight: 600;
+          letter-spacing: 0.04em;
+          text-transform: uppercase;
+        }
+
+        vi-usage .usage-platform-list {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+
+        vi-usage .usage-platform-row {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+
+        vi-usage .usage-platform-head {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          gap: 8px;
+          font-size: 0.8rem;
+        }
+
+        vi-usage .usage-platform-name {
+          font-weight: 500;
+        }
+
+        vi-usage .usage-platform-value {
+          color: var(--vi-text-muted, rgb(82 82 91));
+          font-variant-numeric: tabular-nums;
+        }
+
+        vi-usage .usage-platform-bar {
+          height: 6px;
+          border-radius: 999px;
+          background: var(--vi-surface-2, rgb(228 228 231));
+          overflow: hidden;
+        }
+
+        vi-usage .usage-platform-bar span {
+          display: block;
+          height: 100%;
+          border-radius: inherit;
+          background: var(--usage-bar, rgb(37 99 235));
+        }
+
+        vi-usage .usage-platforms-empty {
+          color: var(--vi-text-muted, rgb(82 82 91));
+          font-size: 0.8rem;
+          padding-bottom: 4px;
         }
 
         vi-usage .usage-traffic-head {
@@ -1294,7 +1375,8 @@ class ViUsage extends HTMLElement {
             padding-right: 16px;
           }
 
-          vi-usage .usage-traffic-card {
+          vi-usage .usage-traffic-card,
+          vi-usage .usage-platforms-card {
             margin-left: 16px;
             margin-right: 16px;
           }
@@ -1363,6 +1445,21 @@ class ViUsage extends HTMLElement {
           <span class="usage-stat-label">Sessions totales</span>
           <span class="usage-stat-hint">Depuis le début</span>
         </article>
+      </section>
+
+      <section class="usage-platforms-card" aria-label="Plateformes">
+        <div class="usage-traffic-head">
+          <div class="usage-traffic-title">
+            <h2>Plateformes</h2>
+            <span class="usage-traffic-total" id="usage-platforms-total">Part des sessions des 24 dernières heures</span>
+          </div>
+          <div class="usage-segmented" id="usage-platforms-periods" role="group" aria-label="Période des plateformes">
+            <button type="button" data-platform-window="24h" class="active">24 h</button>
+            <button type="button" data-platform-window="7d">7 jours</button>
+            <button type="button" data-platform-window="all">Tout</button>
+          </div>
+        </div>
+        <div class="usage-platform-groups" id="usage-platforms"></div>
       </section>
 
       <section class="usage-traffic-card" aria-label="Trafic">
@@ -1505,6 +1602,19 @@ class ViUsage extends HTMLElement {
       });
     });
 
+    this.querySelectorAll('[data-platform-window]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.platformWindow === this.platformWindow);
+      button.addEventListener('click', () => {
+        if (this.platformWindow === button.dataset.platformWindow) return;
+        this.platformWindow = button.dataset.platformWindow;
+        this.querySelectorAll('[data-platform-window]').forEach((candidate) => {
+          candidate.classList.toggle('active', candidate === button);
+        });
+        this.updatePlatformsUrl();
+        this.refresh();
+      });
+    });
+
     this.querySelectorAll('[data-route-window]').forEach((button) => {
       button.classList.toggle('active', button.dataset.routeWindow === this.routeWindow);
       button.addEventListener('click', () => {
@@ -1548,6 +1658,16 @@ class ViUsage extends HTMLElement {
       url.searchParams.delete('period');
     } else {
       url.searchParams.set('period', this.trafficPeriod);
+    }
+    window.history.replaceState({}, '', url);
+  }
+
+  updatePlatformsUrl() {
+    const url = new URL(window.location);
+    if (this.platformWindow === '24h') {
+      url.searchParams.delete('platforms_window');
+    } else {
+      url.searchParams.set('platforms_window', this.platformWindow);
     }
     window.history.replaceState({}, '', url);
   }
@@ -1835,7 +1955,7 @@ class ViUsage extends HTMLElement {
     this.lastFetchAt = Date.now();
     try {
       const response = await fetch(
-        `/stats/sessions?window=${encodeURIComponent(this.filter)}`,
+        `/stats/sessions?window=${encodeURIComponent(this.filter)}&platforms_window=${encodeURIComponent(this.platformWindow)}`,
         { headers: { Accept: 'application/json' }, cache: 'no-store' },
       );
       if (response.status === 401 || response.status === 403) {
@@ -2511,6 +2631,53 @@ class ViUsage extends HTMLElement {
     this.querySelector('#usage-stat-actions').textContent = numberFormat.format(this.stats.actions_24h);
     this.querySelector('#usage-stat-duration').textContent = formatDuration(this.stats.avg_duration_seconds);
     this.querySelector('#usage-stat-total').textContent = numberFormat.format(this.stats.sessions_total);
+
+    const platforms = this.querySelector('#usage-platforms');
+    if (!platforms) return;
+    const periodLabel = {
+      '24h': 'des 24 dernières heures',
+      '7d': 'des 7 derniers jours',
+      all: 'de tout l’historique',
+    }[this.platformWindow] || 'des 24 dernières heures';
+    const totalLabel = this.querySelector('#usage-platforms-total');
+    if (totalLabel) totalLabel.textContent = `Part des sessions ${periodLabel}`;
+    const breakdown = this.stats.platforms || {};
+    const groups = [
+      ['Appareil', Array.isArray(breakdown.device) ? breakdown.device : []],
+      ['Système d’exploitation', Array.isArray(breakdown.os) ? breakdown.os : []],
+      ['Navigateur', Array.isArray(breakdown.browser) ? breakdown.browser : []],
+    ];
+    if (!groups.some(([, shares]) => shares.length)) {
+      platforms.innerHTML = `\
+        <div class="usage-platforms-empty">Aucune session ${escapeHtml(periodLabel)}.</div>`;
+      return;
+    }
+    platforms.innerHTML = groups.map(([title, shares]) => html`
+      <div class="usage-platform-group">
+        <h3>${escapeHtml(title)}</h3>
+        <div class="usage-platform-list">
+          ${shares.length
+            ? shares.map((share) => {
+              const percent = Math.max(0, Math.min(100, (share.percentage || 0) * 100));
+              return html`
+                <div class="usage-platform-row">
+                  <div class="usage-platform-head">
+                    <span class="usage-platform-name">${escapeHtml(platformLabel(share.platform))}</span>
+                    <span class="usage-platform-value">
+                      ${Math.round(percent)} % ·
+                      ${numberFormat.format(share.sessions)} session${share.sessions > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  <div class="usage-platform-bar" aria-hidden="true">
+                    <span style="width: ${percent}%"></span>
+                  </div>
+                </div>
+              `;
+            }).join('')
+            : '<div class="usage-platforms-empty">Aucune donnée.</div>'}
+        </div>
+      </div>
+    `).join('');
   }
 
   renderSessionList() {

@@ -175,6 +175,8 @@ pub async fn usage_page(
 pub struct UsageQuery {
     /// Fenêtre affichée : `live` (5 min), `24h`, `7d` ou `all`.
     window: Option<String>,
+    /// Fenêtre de la répartition des plateformes : `24h`, `7d` ou `all`.
+    platforms_window: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -427,6 +429,28 @@ struct StatsRow {
     avg_duration_seconds: f64,
 }
 
+#[derive(Debug, sqlx::FromRow)]
+struct PlatformRow {
+    kind: String,
+    platform: String,
+    sessions: i64,
+    percentage: f64,
+}
+
+#[derive(Debug, Serialize)]
+struct PlatformShare {
+    platform: String,
+    sessions: i64,
+    percentage: f64,
+}
+
+#[derive(Debug, Serialize, Default)]
+struct PlatformBreakdown {
+    device: Vec<PlatformShare>,
+    os: Vec<PlatformShare>,
+    browser: Vec<PlatformShare>,
+}
+
 #[derive(Debug, Serialize)]
 struct UsageStats {
     live: i64,
@@ -435,6 +459,7 @@ struct UsageStats {
     page_views_24h: i64,
     actions_24h: i64,
     avg_duration_seconds: f64,
+    platforms: PlatformBreakdown,
 }
 
 #[derive(Debug, Serialize)]
@@ -724,7 +749,13 @@ pub async fn usage_sessions(
         }
     };
 
-    let stats = load_stats(&state.conn).await.map_err(|error| {
+    let platforms_start = match params.platforms_window.as_deref().unwrap_or("24h") {
+        "7d" => Some(Utc::now() - Duration::days(7)),
+        "all" => None,
+        _ => Some(Utc::now() - Duration::hours(24)),
+    };
+
+    let stats = load_stats(&state.conn, platforms_start).await.map_err(|error| {
         eprintln!("Usage: lecture des statistiques: {:#}", error);
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
@@ -1870,7 +1901,10 @@ async fn sessions_since(
     .await
 }
 
-async fn load_stats(conn: &PgPool) -> Result<UsageStats, sqlx::Error> {
+async fn load_stats(
+    conn: &PgPool,
+    platforms_start: Option<DateTime<Utc>>,
+) -> Result<UsageStats, sqlx::Error> {
     let stats = sqlx::query_as::<_, StatsRow>(
         r#"
         select
@@ -1936,6 +1970,60 @@ async fn load_stats(conn: &PgPool) -> Result<UsageStats, sqlx::Error> {
     .fetch_one(conn)
     .await?;
 
+    let platform_rows = sqlx::query_as::<_, PlatformRow>(
+        r#"
+        select kind,
+               platform,
+               sessions,
+               coalesce(
+                   sessions::double precision
+                       / nullif(sum(sessions) over (partition by kind)::double precision, 0),
+                   0
+               ) as percentage
+        from (
+            select 'device' as kind,
+                   coalesce(nullif(btrim(device), ''), 'inconnu') as platform,
+                   count(*)::bigint as sessions
+            from usage_session
+            where last_seen > coalesce($1::timestamptz, 'epoch'::timestamptz)
+            group by 2
+            union all
+            select 'os',
+                   coalesce(nullif(btrim(os), ''), 'inconnu'),
+                   count(*)::bigint
+            from usage_session
+            where last_seen > coalesce($1::timestamptz, 'epoch'::timestamptz)
+            group by 2
+            union all
+            select 'browser',
+                   coalesce(nullif(btrim(browser), ''), 'inconnu'),
+                   count(*)::bigint
+            from usage_session
+            where last_seen > coalesce($1::timestamptz, 'epoch'::timestamptz)
+            group by 2
+        ) grouped
+        order by kind, sessions desc, platform
+        "#,
+    )
+    .bind(platforms_start)
+    .fetch_all(conn)
+    .await?;
+
+    let mut platforms = PlatformBreakdown::default();
+    for row in platform_rows {
+        let share = PlatformShare {
+            platform: row.platform,
+            sessions: row.sessions,
+            percentage: row.percentage,
+        };
+        match row.kind.as_str() {
+            "device" => platforms.device.push(share),
+            "os" => platforms.os.push(share),
+            "browser" => platforms.browser.push(share),
+            _ => {}
+        }
+    }
+
     Ok(UsageStats {
         live: stats.live,
         sessions_24h: stats.sessions_24h,
@@ -1943,6 +2031,7 @@ async fn load_stats(conn: &PgPool) -> Result<UsageStats, sqlx::Error> {
         page_views_24h,
         actions_24h,
         avg_duration_seconds: stats.avg_duration_seconds.max(0.0),
+        platforms,
     })
 }
 
