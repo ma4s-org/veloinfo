@@ -19,6 +19,7 @@ import ViLayers from './vi-layers.js';
 import ViInfo from './vi-info.js';
 import ViRouteVerteSummary from './vi-route-verte-summary.js';
 import { registerViMain } from '/custom-elements/vi-context.js';
+import { replaceState } from '/custom-elements/vi-install-utils.js';
 
 const html = String.raw;
 
@@ -475,13 +476,13 @@ class ViMain extends HTMLElement {
           url.searchParams.set('lat', map.getCenter().lat);
           url.searchParams.set('lng', map.getCenter().lng);
           url.searchParams.set('zoom', map.getZoom());
-          window.history.replaceState({}, '', url);
+          replaceState(url);
         } else {
           const url = new URL(window.location);
           url.searchParams.set('lat', map.getCenter().lat);
           url.searchParams.set('lng', map.getCenter().lng);
           url.searchParams.set('zoom', map.getZoom());
-          window.history.replaceState({}, '', url);
+          replaceState(url);
         }
         localStorage.setItem("position", JSON.stringify({
           lng: map.getCenter().lng,
@@ -561,7 +562,7 @@ class ViMain extends HTMLElement {
     url.searchParams.set('start_lat', startLat.toFixed(6));
     url.searchParams.set('end_lng', endLng.toFixed(6));
     url.searchParams.set('end_lat', endLat.toFixed(6));
-    window.history.replaceState({}, '', url);
+    replaceState(url);
   }
 
   // Méthode helper pour mettre à jour l'URL avec le point sélectionné (segment panel)
@@ -569,7 +570,7 @@ class ViMain extends HTMLElement {
     const url = new URL(window.location);
     url.searchParams.set('point_lng', parseFloat(pointLng).toFixed(6));
     url.searchParams.set('point_lat', parseFloat(pointLat).toFixed(6));
-    window.history.replaceState({}, '', url);
+    replaceState(url);
   }
 
   async infoPanelUp() {
@@ -1120,7 +1121,7 @@ class ViMain extends HTMLElement {
       }
     });
     if (urlChanged) {
-      window.history.replaceState({}, '', url);
+      replaceState(url);
     }
   }
 

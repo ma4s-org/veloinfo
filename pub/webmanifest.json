@@ -1,5 +1,5 @@
 {
-  "id": "veloinfo.quebec",
+  "id": "/",
   "name": "Vélo-info",
   "description": "L'application pour les cyclistes du Québec",
   "short_name": "Veloinfo",
@@ -10,7 +10,7 @@
   "lang": "fr",
   "screenshots": [
     {
-      "src": "screenshot.png",
+      "src": "/pub/screenshot.png",
       "sizes": "1440x3040",
       "type": "image/png",
       "description": "Une route vers le Mont-Royal"
@@ -19,32 +19,32 @@
   "shortcuts": [
     {
       "name": "Véloinfo",
-      "url": "https://veloinfo.quebec",
+      "url": "/",
       "description": "L'application pour les cyclistes du Québec",
       "icons": [
         {
-          "src": "shortcut.png",
+          "src": "/pub/shortcut.png",
           "type": "image/png",
-          "sizes": "94x94"
+          "sizes": "192x192"
         }
       ]
     }
   ],
   "icons": [
     {
-      "src": "icon-192.png",
+      "src": "/pub/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512.png",
+      "src": "/pub/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-maskable-512.png",
+      "src": "/pub/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

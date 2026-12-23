@@ -62,6 +62,7 @@
         // (Chrome/Edge Android et desktop). L'événement ne peut être déclenché
         // qu'en réponse à un geste utilisateur.
         window.__viInstallPrompt = null;
+        window.__viInstallPromptActive = false;
         window.addEventListener('beforeinstallprompt', (event) => {
             event.preventDefault();
             window.__viInstallPrompt = event;

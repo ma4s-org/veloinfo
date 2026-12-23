@@ -1,4 +1,5 @@
 import { getViMain } from '/custom-elements/vi-context.js';
+import { replaceState } from '/custom-elements/vi-install-utils.js';
 let html = String.raw;
 
 class RoutePanel extends HTMLElement {
@@ -65,7 +66,7 @@ class RoutePanel extends HTMLElement {
         url.searchParams.set('start_lat', startCoord[1].toFixed(6));
         url.searchParams.set('end_lng', endCoord[0].toFixed(6));
         url.searchParams.set('end_lat', endCoord[1].toFixed(6));
-        window.history.replaceState({}, '', url);
+        replaceState(url);
         if (map.getLayer("selected_safe")) {
             map.getSource("selected_safe").setData({
                 "type": "Feature",

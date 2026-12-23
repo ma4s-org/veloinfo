@@ -26,7 +26,6 @@ class veloinfoInstallAndroid extends HTMLElement {
                 <div slot="headline">Installer Véloinfo sur Android</div>
                 <div slot="content">
                     <div id="android-manual-steps" class="install-steps">
-                        <img src="/pub/install/android.png" alt="Android">
                         <p>1. Touchez le menu <strong>⋮</strong> de votre navigateur.</p>
                         <p>2. Touchez <strong>Installer l'application</strong> ou <strong>Ajouter à l'écran d'accueil</strong>.</p>
                         <p>3. Confirmez l'installation.</p>
@@ -57,7 +56,14 @@ class veloinfoInstallAndroid extends HTMLElement {
         this.closeButton = this.querySelector('#close-button');
 
         this.closeButton.addEventListener('click', () => {
-            this.dialog.removeAttribute('open');
+            this.removeAttribute('open');
+        });
+        // Fermeture par le voile ou le bouton retour : synchroniser l'attribut
+        // du composant pour que le dialogue puisse être rouvert.
+        this.dialog.addEventListener('closed', () => {
+            if (this.hasAttribute('open')) {
+                this.removeAttribute('open');
+            }
         });
         setupCopyLinkButton(this.querySelector('#android-copy-link'));
     }

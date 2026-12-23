@@ -48,6 +48,32 @@ export function hasNativeInstallPrompt() {
   return Boolean(window.__viInstallPrompt) && !isStandalone();
 }
 
+// Met à jour l'URL sans navigation, sauf pendant que l'invite d'installation
+// native est ouverte : sur Android, Chrome ferme sa feuille d'installation sur
+// toute navigation (même un simple history.replaceState).
+export function replaceState(url) {
+  if (window.__viInstallPromptActive) {
+    window.__viDeferredReplaceStates = window.__viDeferredReplaceStates || [];
+    window.__viDeferredReplaceStates.push(url);
+    return;
+  }
+  window.history.replaceState({}, '', url);
+}
+
+export function setInstallPromptActive(active) {
+  window.__viInstallPromptActive = Boolean(active);
+  if (!active && window.__viDeferredReplaceStates && window.__viDeferredReplaceStates.length) {
+    clearTimeout(window.__viDeferredFlushTimer);
+    window.__viDeferredFlushTimer = setTimeout(() => {
+      if (window.__viInstallPromptActive) return;
+      const urls = window.__viDeferredReplaceStates.splice(0);
+      for (const url of urls) {
+        window.history.replaceState({}, '', url);
+      }
+    }, 1500);
+  }
+}
+
 export async function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) {
     try {

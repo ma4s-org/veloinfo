@@ -2,13 +2,12 @@
 // Intercepte /martin/*, /report/*, /bike_path, et ressources statiques
 // Retourne depuis cache immédiatement, refresh en background, 204 en cas d'erreur
 
-const CACHE_NAME = 'veloinfo-v6';
-const STATIC_CACHE = 'veloinfo-static-v6';
+const CACHE_NAME = 'veloinfo-v7';
+const STATIC_CACHE = 'veloinfo-static-v7';
 
 // Ressources à precacher à l'installation
 const PRECACHE_ASSETS = [
     '/',
-    '/index.html',
     '/custom-elements/vi-main.js',
     '/pub/veloinfo.css',
     '/node_modules/maplibre-gl/dist/maplibre-gl.mjs',

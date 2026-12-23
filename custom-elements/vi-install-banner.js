@@ -1,4 +1,4 @@
-import { detectPlatform, hasNativeInstallPrompt, isStandalone } from '/custom-elements/vi-install-utils.js';
+import { detectPlatform, hasNativeInstallPrompt, isStandalone, setInstallPromptActive } from '/custom-elements/vi-install-utils.js';
 
 let html = String.raw;
 
@@ -151,7 +151,9 @@ class ViInstallBanner extends HTMLElement {
 
   isDismissed() {
     try {
-      return localStorage.getItem(DISMISSED_KEY) === '1';
+      // Masquage pour la session seulement : le bandeau doit réapparaître à la
+      // prochaine ouverture de l'application tant qu'elle n'est pas installée.
+      return sessionStorage.getItem(DISMISSED_KEY) === '1';
     } catch (error) {
       return false;
     }
@@ -159,7 +161,7 @@ class ViInstallBanner extends HTMLElement {
 
   dismiss() {
     try {
-      localStorage.setItem(DISMISSED_KEY, '1');
+      sessionStorage.setItem(DISMISSED_KEY, '1');
     } catch (error) {
       // Stockage indisponible : le bannière est simplement masquée pour la session.
     }
@@ -213,7 +215,7 @@ class ViInstallBanner extends HTMLElement {
     if (mode === 'native') {
       description.textContent =
         "Ajoutez l'application à votre écran d'accueil pour y accéder rapidement.";
-      action.textContent = 'Installer';
+      action.textContent = "Ajouter l'application";
     } else {
       description.textContent =
         "Ajoutez Véloinfo à l'écran d'accueil pour l'ouvrir en plein écran.";
@@ -228,8 +230,9 @@ class ViInstallBanner extends HTMLElement {
     if (this._mode === 'native' && window.__viInstallPrompt) {
       const promptEvent = window.__viInstallPrompt;
       window.__viInstallPrompt = null;
-      promptEvent.prompt();
+      setInstallPromptActive(true);
       try {
+        promptEvent.prompt();
         const choice = await promptEvent.userChoice;
         if (choice && choice.outcome === 'accepted') {
           this.hide();
@@ -238,6 +241,8 @@ class ViInstallBanner extends HTMLElement {
         }
       } catch (error) {
         this.hide();
+      } finally {
+        setInstallPromptActive(false);
       }
       window.dispatchEvent(new Event('vi-install-prompt-used'));
       return;

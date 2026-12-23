@@ -1,5 +1,5 @@
 import { getViMain } from '/custom-elements/vi-context.js';
-import { detectPlatform, hasNativeInstallPrompt, isStandalone } from '/custom-elements/vi-install-utils.js';
+import { detectPlatform, hasNativeInstallPrompt, isStandalone, replaceState, setInstallPromptActive } from '/custom-elements/vi-install-utils.js';
 let html = String.raw;
 class ViMenu extends HTMLElement {
   constructor() {
@@ -66,7 +66,7 @@ class ViMenu extends HTMLElement {
                     <div style="display: flex; align-items: center;">
                         <span class="material-icons" style="font-size: 1.5rem; margin-right: 0.5em;">install_mobile</span>
                         <div style="font-size: 1.125rem;">
-                            Installer l'application
+                            Ajouter l'application
                         </div>
                     </div>
                 </md-menu-item>
@@ -118,14 +118,6 @@ class ViMenu extends HTMLElement {
                         <span class="material-icons" style="font-size: 1.5rem; margin-right: 0.5em;">public</span>
                         <div style="font-size: 1.125rem;">
                             Commentaires sur le Fédivers
-                        </div>
-                    </a>
-                </md-menu-item>
-                <md-menu-item>
-                    <a href="/stats" style="display: flex; align-items: center;">
-                        <span class="material-icons" style="font-size: 1.5rem; margin-right: 0.5em;">insights</span>
-                        <div style="font-size: 1.125rem;">
-                            Statistiques d'usage
                         </div>
                     </a>
                 </md-menu-item>
@@ -216,7 +208,7 @@ class ViMenu extends HTMLElement {
       });
       params.delete('fediverse');
       const query = params.toString();
-      window.history.replaceState({}, '', window.location.pathname + (query ? `?${query}` : ''));
+      replaceState(window.location.pathname + (query ? `?${query}` : ''));
     }
   }
 
@@ -351,8 +343,9 @@ class ViMenu extends HTMLElement {
         return;
       }
       window.__viInstallPrompt = null;
-      promptEvent.prompt();
+      setInstallPromptActive(true);
       try {
+        promptEvent.prompt();
         const choice = await promptEvent.userChoice;
         if (choice && choice.outcome === 'accepted') {
           [installAppItem, iosItem, androidItem].forEach((item) => {
@@ -363,6 +356,8 @@ class ViMenu extends HTMLElement {
         }
       } catch (error) {
         updateInstallItems();
+      } finally {
+        setInstallPromptActive(false);
       }
     });
 

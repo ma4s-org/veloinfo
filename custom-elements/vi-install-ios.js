@@ -55,7 +55,14 @@ class veloinfoInstallIos extends HTMLElement {
         this.closeButton = this.querySelector('#close-button');
 
         this.closeButton.addEventListener('click', () => {
-            this.dialog.removeAttribute('open');
+            this.removeAttribute('open');
+        });
+        // Fermeture par le voile ou le bouton retour : synchroniser l'attribut
+        // du composant pour que le dialogue puisse être rouvert.
+        this.dialog.addEventListener('closed', () => {
+            if (this.hasAttribute('open')) {
+                this.removeAttribute('open');
+            }
         });
         setupCopyLinkButton(this.querySelector('#ios-copy-link'));
     }
