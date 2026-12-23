@@ -4,8 +4,14 @@
 <head>
     <title>{{ title }}</title>
     <link rel="icon" href="pub/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/pub/apple-touch-icon.png" />
     <meta charset="utf-8" />
-    <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no" />
+    <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Véloinfo" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="description" content="{{ description }}" />
     <!-- Aperçus de partage : Open Graph (Discord, Slack, Mastodon, Facebook…)
          et Twitter Cards (X). -->
@@ -51,6 +57,21 @@
     <script src="/custom-elements/vi-main.js" type="module"></script>
     <link href="/pub/veloinfo.css" rel="stylesheet" />
     <link href="/pub/webmanifest.json" rel="manifest" />
+    <script>
+        // Capture dès le début du chargement l'invite d'installation native
+        // (Chrome/Edge Android et desktop). L'événement ne peut être déclenché
+        // qu'en réponse à un geste utilisateur.
+        window.__viInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', (event) => {
+            event.preventDefault();
+            window.__viInstallPrompt = event;
+            window.dispatchEvent(new Event('vi-install-prompt-available'));
+        });
+        window.addEventListener('appinstalled', () => {
+            window.__viInstallPrompt = null;
+            window.dispatchEvent(new Event('vi-app-installed'));
+        });
+    </script>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
 

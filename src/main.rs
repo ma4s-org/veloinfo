@@ -551,6 +551,12 @@ mod tests {
         ));
         assert!(html.contains(r#"<meta name="twitter:card" content="summary_large_image" />"#));
         assert!(html.contains(r#"<meta property="og:image:width" content="1200" />"#));
+        assert!(html.contains(r##"<meta name="theme-color" content="#000000" />"##));
+        assert!(html.contains(r#"<meta name="apple-mobile-web-app-capable" content="yes" />"#));
+        assert!(html.contains(
+            r#"<link rel="apple-touch-icon" sizes="180x180" href="/pub/apple-touch-icon.png" />"#
+        ));
+        assert!(html.contains(r#"window.addEventListener('beforeinstallprompt'"#));
     }
 }
 

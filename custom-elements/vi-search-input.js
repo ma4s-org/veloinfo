@@ -53,7 +53,7 @@ class SearchInput extends HTMLElement {
                     justify-content: center;
                     z-index: 10;
                     position: absolute;
-                    top: 0.88rem;
+                    top: calc(0.88rem + env(safe-area-inset-top, 0px));
                     flex-direction: column;
                 }
                 vi-search-input #query {

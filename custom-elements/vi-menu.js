@@ -1,4 +1,5 @@
 import { getViMain } from '/custom-elements/vi-context.js';
+import { detectPlatform, hasNativeInstallPrompt, isStandalone } from '/custom-elements/vi-install-utils.js';
 let html = String.raw;
 class ViMenu extends HTMLElement {
   constructor() {
@@ -8,8 +9,8 @@ class ViMenu extends HTMLElement {
             <style>
                 vi-menu {
                     position: absolute;
-                    top: 0.25em;
-                    left: 0.25em;
+                    top: calc(0.25em + env(safe-area-inset-top, 0px));
+                    left: calc(0.25em + env(safe-area-inset-left, 0px));
                     z-index: 20;
                 }
 
@@ -61,16 +62,24 @@ class ViMenu extends HTMLElement {
                         </div>
                     </div>
                 </md-menu-item>
+                <md-menu-item id="install-app" style="display: none;">
+                    <div style="display: flex; align-items: center;">
+                        <span class="material-icons" style="font-size: 1.5rem; margin-right: 0.5em;">install_mobile</span>
+                        <div style="font-size: 1.125rem;">
+                            Installer l'application
+                        </div>
+                    </div>
+                </md-menu-item>
                 <md-menu-item id="ios" style="display: none;">
-                    <div style="display: flex;">
+                    <div style="display: flex; align-items: center;">
                         <img src="/pub/install/apple.png">
                         <div style="font-size: 1.125rem;">
-                            Installer sur IOS
+                            Installer sur iOS
                         </div>
                     </div>
                 </md-menu-item>
                 <md-menu-item id="android" style="display: none;">
-                    <div style="display: flex;">
+                    <div style="display: flex; align-items: center;">
                         <img src="/pub/install/android.png">
                         <div style="font-size: 1.125rem;">
                             Installer sur Android
@@ -160,20 +169,7 @@ class ViMenu extends HTMLElement {
     });
     observer.observe(menu, { attributes: true });
 
-    // Add install links
-    const os = this.detectMobileOS();
-
-    if (os === 'ios') {
-      this.querySelector('#ios').style.display = 'block';
-      this.querySelector('#ios').addEventListener('click', () => {
-        this.querySelector('vi-install-ios').setAttribute('open', 'true');
-      });
-    } else if (os === 'android') {
-      this.querySelector('#android').style.display = 'block';
-      this.querySelector('#android').addEventListener('click', () => {
-        this.querySelector('vi-install-android').setAttribute('open', 'true');
-      });
-    }
+    this.setupInstallUi();
 
     this.querySelector('#osm-edit').addEventListener('click', () => this.clickOSMEdit());
 
@@ -317,20 +313,88 @@ class ViMenu extends HTMLElement {
     window.open(`https://www.openstreetmap.org/#map=${zoom}/${lat}/${lng}&layers=C`, '_blank');
   }
 
-  detectMobileOS() {
-    const userAgent = navigator.userAgent || navigator.vendor || window.opera;
+  setupInstallUi() {
+    const installAppItem = this.querySelector('#install-app');
+    const iosItem = this.querySelector('#ios');
+    const androidItem = this.querySelector('#android');
 
-    // iOS detection
-    if (/iPad|iPhone|iPod/.test(userAgent) && !window.MSStream) {
-      return 'ios';
+    const updateInstallItems = () => {
+      const installItems = [installAppItem, iosItem, androidItem];
+      installItems.forEach((item) => {
+        item.style.display = 'none';
+      });
+
+      if (isStandalone()) {
+        return;
+      }
+
+      const platform = detectPlatform();
+      if (hasNativeInstallPrompt()) {
+        installAppItem.style.display = 'block';
+      } else if (platform.os === 'ios') {
+        iosItem.style.display = 'block';
+      } else if (platform.os === 'android') {
+        androidItem.style.display = 'block';
+      }
+    };
+
+    const closeMenu = () => {
+      this.querySelector('md-menu').open = false;
+      this.querySelector('#vi-menu').selected = false;
+    };
+
+    installAppItem.addEventListener('click', async () => {
+      closeMenu();
+      const promptEvent = window.__viInstallPrompt;
+      if (!promptEvent) {
+        updateInstallItems();
+        return;
+      }
+      window.__viInstallPrompt = null;
+      promptEvent.prompt();
+      try {
+        const choice = await promptEvent.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          [installAppItem, iosItem, androidItem].forEach((item) => {
+            item.style.display = 'none';
+          });
+        } else {
+          updateInstallItems();
+        }
+      } catch (error) {
+        updateInstallItems();
+      }
+    });
+
+    iosItem.addEventListener('click', () => {
+      closeMenu();
+      this.openInstallDialog('ios');
+    });
+
+    androidItem.addEventListener('click', () => {
+      closeMenu();
+      this.openInstallDialog('android');
+    });
+
+    window.addEventListener('vi-install-prompt-available', updateInstallItems);
+    window.addEventListener('vi-install-prompt-used', updateInstallItems);
+    window.addEventListener('vi-app-installed', updateInstallItems);
+    window.addEventListener('vi-open-install', (event) => {
+      const platform = event.detail && event.detail.platform;
+      if (platform) {
+        this.openInstallDialog(platform);
+      }
+    });
+
+    updateInstallItems();
+  }
+
+  openInstallDialog(platform) {
+    if (platform === 'ios') {
+      this.querySelector('vi-install-ios').setAttribute('open', 'true');
+    } else if (platform === 'android') {
+      this.querySelector('vi-install-android').setAttribute('open', 'true');
     }
-
-    // Android detection
-    if (/android/i.test(userAgent)) {
-      return 'android';
-    }
-
-    return 'unknown';
   }
 }
 

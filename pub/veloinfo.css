@@ -150,6 +150,14 @@ h3 {
     z-index: 20;
     bottom: 0;
     border-radius: 0.5rem;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Zones sûres iOS en mode standalone (encoche et barre d'accueil). */
+#info_panel_up,
+#info_panel_down,
+#segment_panel {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 :root[data-theme="dark"] .vi-panel {

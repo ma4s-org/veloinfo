@@ -6,6 +6,7 @@ import '/custom-elements/vi-search-input.js';
 import '/custom-elements/vi-menu.js';
 import '/custom-elements/vi-install-ios.js';
 import '/custom-elements/vi-install-android.js';
+import '/custom-elements/vi-install-banner.js';
 import '/custom-elements/vi-mobilizon-events.js';
 import '/custom-elements/vi-route-define.js';
 import SegmentPanel from '/custom-elements/vi-segment-panel.js';
@@ -64,7 +65,7 @@ class ViMain extends HTMLElement {
                 <div id="info"></div>
                 <vi-menu></vi-menu>
                 <div id="buttons"
-                    style="position: absolute; top:142px; right:6px; padding: 4px; z-index: 10">
+                    style="position: absolute; top: calc(142px + env(safe-area-inset-top, 0px)); right: calc(6px + env(safe-area-inset-right, 0px)); padding: 4px; z-index: 10">
                     <div id="layers_button"
                         style="border-radius: 0.375rem; border-width: 1px; border-color: rgb(209 213 219); cursor: pointer;">
                         <img style="width: 29px; height: 29px; background-color: var(--vi-surface,rgb(255 255 255)); border-radius: 0.375rem; align-self: center;" src="/pub/layers.png">
@@ -99,6 +100,7 @@ class ViMain extends HTMLElement {
                 </div>
                 <vi-mobilizon-events></vi-mobilizon-events>
             </div>
+            <vi-install-banner></vi-install-banner>
             <md-dialog id="city_snow_dialog">
                 <div slot="headline" id="headline">Neige au sol à <span class="city_name" style="font-weight: bold;"></span></div>
                 <div slot="content">
