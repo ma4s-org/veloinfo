@@ -1,5 +1,6 @@
 import PointPanel from "./vi-point-panel.js";
 import ViSearchResult from "./vi-search-result.js";
+import RouteSearching from "/custom-elements/vi-route-searching.js";
 import { getViMain } from '/custom-elements/vi-context.js';
 let html = String.raw;
 
@@ -250,12 +251,29 @@ class SearchResult extends HTMLElement {
         recentTargets.unshift(target);
         localStorage.setItem('recentTargets', JSON.stringify(recentTargets));
 
+        // Vider la recherche dans tous les cas
+        const searchInput = this.closest('vi-search-input');
+        if (searchInput) {
+            const searchResults = searchInput.querySelector("#search_results");
+            if (searchResults) {
+                searchResults.innerHTML = '';
+            }
+            const queryInput = searchInput.querySelector("#query");
+            if (queryInput) {
+                queryInput.value = '';
+            }
+        }
+
         // Vérifier si on est en mode changeStart
         const changeStartElement = document.querySelector('vi-change-start');
         if (changeStartElement) {
-            // Mode changeStart : mettre à jour le départ et lancer la route
-            const destination = viMain.changeStartDestination;
-            viMain.setMarkers(lng, lat, destination.lng, destination.lat);
+            // Mode changeStart : changer uniquement le départ, la destination reste inchangée
+            const destination = viMain.changeStartDestination
+                || (viMain.end_marker ? viMain.end_marker.getLngLat() : null);
+            if (!destination) {
+                return;
+            }
+            viMain.setMarkers(parseFloat(lng), parseFloat(lat), destination.lng, destination.lat);
             viMain.changeStartDestination = null;
             // Nettoyer l'ancien état
             if (viMain.map.getLayer("searched_route")) {
@@ -264,8 +282,11 @@ class SearchResult extends HTMLElement {
             if (viMain.map.getSource("searched_route")) {
                 viMain.map.removeSource("searched_route");
             }
-            // Appeler directement route() pour créer RouteSearching
-            viMain.route();
+            // Lancer RouteSearching directement avec les marqueurs définis :
+            // route() remplacerait le départ par la position GPS.
+            const info = document.getElementById("info");
+            info.innerHTML = ``;
+            info.appendChild(new RouteSearching());
             return;
         } else {
             // Mode normal : changer le point de destination
@@ -280,18 +301,6 @@ class SearchResult extends HTMLElement {
             viMain.end_marker = new maplibregl.Marker({ color: MARKER_COLORS.END })
                 .setLngLat([lng, lat])
                 .addTo(viMain.map);
-        }
-
-        const searchInput = this.closest('vi-search-input');
-        if (searchInput) {
-            const searchResults = searchInput.querySelector("#search_results");
-            if (searchResults) {
-                searchResults.innerHTML = '';
-            }
-            const queryInput = searchInput.querySelector("#query");
-            if (queryInput) {
-                queryInput.value = '';
-            }
         }
 
         // En mode normal, afficher le point panel
