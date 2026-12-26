@@ -137,6 +137,18 @@ fn has_cycleway_of_type(edge: &EdgePoint, cycleway_type: &Cycleway) -> bool {
     false
 }
 
+/// Vrai si l'edge porte un cycleway reconnu, quel que soit le côté.
+///
+/// Utile pour les rues piétonnes : même quand le `cycleway:right` ne s'applique
+/// pas dans le sens de parcours, la rue reste cyclable dans l'autre sens au lieu
+/// de retomber sur le coût par défaut très pénalisant des rues piétonnes.
+fn has_any_cycleway(edge: &EdgePoint) -> bool {
+    [edge.cycleway, edge.cycleway_left, edge.cycleway_right, edge.cycleway_both]
+        .into_iter()
+        .flatten()
+        .any(|cycleway| cycleway != Cycleway::Snow)
+}
+
 fn get_cycleway_cost(edge: &EdgePoint) -> Option<f64> {
     // Déterminer le type de cycleway et son coefficient
     let coefficient = if edge.highway == Some(Highway::Cycleway) {
@@ -292,7 +304,12 @@ fn get_cost(fast_or_safe: FastOrSafe, edge: &EdgePoint, allow_ferry: bool) -> f6
     } else if let Some(cycleway_cost) = get_cycleway_cost(edge) {
         cycleway_cost
     } else if edge.highway == Some(Highway::Footway) || edge.highway == Some(Highway::Pedestrian) {
-        if edge.bicycle == Some(Bicycle::Yes) || edge.bicycle == Some(Bicycle::Designated) {
+        let pedestrian_with_cycleway =
+            edge.highway == Some(Highway::Pedestrian) && has_any_cycleway(edge);
+        if edge.bicycle == Some(Bicycle::Yes)
+            || edge.bicycle == Some(Bicycle::Designated)
+            || pedestrian_with_cycleway
+        {
             if edge.footway == Some(Footway::Sidewalk) {
                 2.5
             } else {
@@ -502,6 +519,23 @@ mod tests {
         };
         let cost = get_cost(FastOrSafe::Safe, &edge, true);
         assert_eq!(cost, 50.0);
+    }
+
+    #[test]
+    fn test_pedestrian_with_shared_lane_cycleway_usable_both_ways() {
+        let forward = EdgePoint {
+            highway: Some(crate::db::edge::Highway::Pedestrian),
+            cycleway_right: Some(crate::db::edge::Cycleway::SharedLane),
+            direction: crate::db::edge::SourceOrTarget::Target,
+            ..EdgePoint::default()
+        };
+        assert_eq!(get_cost(FastOrSafe::Safe, &forward, true), 1.3);
+
+        let backward = EdgePoint {
+            direction: crate::db::edge::SourceOrTarget::Source,
+            ..forward
+        };
+        assert_eq!(get_cost(FastOrSafe::Safe, &backward, true), 1.4);
     }
 
     #[test]

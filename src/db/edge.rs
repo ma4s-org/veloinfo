@@ -92,7 +92,15 @@ const ROUTABLE_EDGE_FILTER: &str = r#"
         AND (e.tags->>'highway' != 'path')
         AND (e.tags->>'highway' != 'steps')
         AND (e.tags->>'highway' != 'pedestrian' or
-                (e.tags->>'highway' = 'pedestrian' AND e.tags->>'bicycle' IN ('yes', 'designated', 'dismount')))
+                (e.tags->>'highway' = 'pedestrian' AND (
+                    e.tags->>'bicycle' IN ('yes', 'designated', 'dismount')
+                    OR (e.tags->>'bicycle' IS DISTINCT FROM 'no' AND (
+                        e.tags->>'cycleway' IN ('track', 'lane', 'shared_lane', 'share_busway', 'opposite_lane')
+                        OR e.tags->>'cycleway:left' IN ('track', 'lane', 'shared_lane', 'share_busway', 'opposite_lane')
+                        OR e.tags->>'cycleway:right' IN ('track', 'lane', 'shared_lane', 'share_busway', 'opposite_lane')
+                        OR e.tags->>'cycleway:both' IN ('track', 'lane', 'shared_lane', 'share_busway', 'opposite_lane')
+                    ))
+                )))
         AND (e.tags->>'highway' != 'motorway')
         AND (e.tags->>'highway' != 'elevator')
         AND (e.tags->>'footway' IS NULL OR e.tags->>'footway' != 'sidewalk')
