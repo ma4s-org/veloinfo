@@ -64,8 +64,12 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked npm i
 # Cache Cargo entre les déploiements : les dépendances déjà compilées ne sont
 # pas reconstruites à chaque modification du code. Le binaire est copié hors
 # du cache, car un montage de cache n'est pas conservé dans l'image.
+# Le cache buildah vit dans /var/tmp, que systemd-tmpfiles peut nettoyer
+# (fichiers des crates avec leurs mtimes d'origine) : on force Cargo à
+# revérifier/réextraire les sources du registre à chaque build.
 RUN --mount=type=cache,target=/app/target,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    find /usr/local/cargo/registry/src -name .cargo-ok -delete 2>/dev/null || true; \
     cargo build --release \
     && cp target/release/veloinfo /tmp/veloinfo
 
