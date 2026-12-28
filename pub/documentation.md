@@ -33,9 +33,9 @@ liste des contributions mais disparaît de la carte et n'est plus utilisé par l
 calcul d'itinéraire. Un signalement actif sur un tronçon multiplie son coût par
 10, immédiatement après l'enregistrement ou le masquage.
 
-![Panneau d'un point de la carte avec les boutons Itinéraire et Signaler](/pub/docs/signalement-bouton.jpg)
+<img src="/pub/docs/signalement-bouton.jpg" alt="Panneau d'un point de la carte avec les boutons Itinéraire et Signaler" style="width:100%;max-width:500px;">
 
-![Formulaire de signalement : segment sélectionné, nom, commentaire, photo et bouton Enregistrer](/pub/docs/signalement-formulaire.jpg)
+<img src="/pub/docs/signalement-formulaire.jpg" alt="Formulaire de signalement : segment sélectionné, nom, commentaire, photo et bouton Enregistrer" style="width:100%;max-width:720px;">
 
 À ne pas confondre avec les **travaux routiers** officiels, importés
 automatiquement des sources municipales, ni avec les corrections permanentes
@@ -56,7 +56,7 @@ Deux itinéraires sont calculés en parallèle :
 - **l'itinéraire rapide**, plus proche du chemin le plus court, est moins
   sensible au confort des aménagements mais respecte les mêmes interdictions.
 
-![Calculateur d'itinéraire dans Vélo info : itinéraire sécurisé et itinéraire rapide](/pub/docs/itineraire.jpg)
+<img src="/pub/docs/itineraire.jpg" alt="Calculateur d'itinéraire dans Vélo info : itinéraire sécurisé et itinéraire rapide" style="width:100%;max-width:820px;">
 
 Les principaux critères pris en compte sont :
 
@@ -119,7 +119,7 @@ il ouvre l'éditeur sur la zone et le niveau de zoom affichés. Il est aussi
 possible de se rendre directement sur [openstreetmap.org](https://www.openstreetmap.org/)
 et de créer un compte pour utiliser l'éditeur iD.
 
-![Menu de la carte Vélo info avec les entrées Documentation et Éditer sur OpenStreetMap](/pub/docs/menu-osm.jpg)
+<img src="/pub/docs/menu-osm.jpg" alt="Menu de la carte Vélo info avec les entrées Documentation et Éditer sur OpenStreetMap" style="width:100%;max-width:340px;">
 
 Quelques tags importants pour le vélo :
 
@@ -266,9 +266,9 @@ sol dans les endroits non déneigés. Choisir **« Neige »** colore la ville av
 le motif de neige et adapte le calcul d'itinéraire ; choisir **« Pas de neige »**
 retire l'indication.
 
-![Boîte de dialogue Neige au sol à Montréal ouverte depuis le bouton de la carte](/pub/docs/neige-bouton.jpg)
+<img src="/pub/docs/neige-bouton.jpg" alt="Boîte de dialogue Neige au sol à Montréal ouverte depuis le bouton de la carte" style="width:100%;max-width:760px;">
 
-![Exemple de carte Vélo info avec Montréal marquée enneigée](/pub/docs/neige-carte.jpg)
+<img src="/pub/docs/neige-carte.jpg" alt="Exemple de carte Vélo info avec Montréal marquée enneigée" style="width:100%;max-width:820px;">
 
 ## Fédivers (ActivityPub)
 
