@@ -33,7 +33,9 @@ liste des contributions mais disparaît de la carte et n'est plus utilisé par l
 calcul d'itinéraire. Un signalement actif sur un tronçon multiplie son coût par
 10, immédiatement après l'enregistrement ou le masquage.
 
-![Les quatre étapes pour créer un signalement citoyen](/pub/docs/signalement.svg)
+![Panneau d'un point de la carte avec les boutons Itinéraire et Signaler](/pub/docs/signalement-bouton.jpg)
+
+![Formulaire de signalement : segment sélectionné, nom, commentaire, photo et bouton Enregistrer](/pub/docs/signalement-formulaire.jpg)
 
 À ne pas confondre avec les **travaux routiers** officiels, importés
 automatiquement des sources municipales, ni avec les corrections permanentes
@@ -54,7 +56,7 @@ Deux itinéraires sont calculés en parallèle :
 - **l'itinéraire rapide**, plus proche du chemin le plus court, est moins
   sensible au confort des aménagements mais respecte les mêmes interdictions.
 
-![Comparaison de l'itinéraire sûr et de l'itinéraire rapide](/pub/docs/itineraire-criteres.svg)
+![Calculateur d'itinéraire dans Vélo info : itinéraire sécurisé et itinéraire rapide](/pub/docs/itineraire.jpg)
 
 Les principaux critères pris en compte sont :
 
@@ -117,7 +119,7 @@ il ouvre l'éditeur sur la zone et le niveau de zoom affichés. Il est aussi
 possible de se rendre directement sur [openstreetmap.org](https://www.openstreetmap.org/)
 et de créer un compte pour utiliser l'éditeur iD.
 
-![Ouvrir le menu puis choisir Éditer sur OpenStreetMap](/pub/docs/osm-edition.svg)
+![Menu de la carte Vélo info avec les entrées Documentation et Éditer sur OpenStreetMap](/pub/docs/menu-osm.jpg)
 
 Quelques tags importants pour le vélo :
 
@@ -251,6 +253,23 @@ un feu ouvre un panneau avec l'emplacement, l'état et un lien vers la source.
 une information déclarée par les utilisateurs pour une ville entière et qui
 sert à adapter le calcul d'itinéraire l'hiver (voir « Neige et itinéraires »).
 
+### Le bouton « Neige au sol »
+
+<figure style="display:flex;align-items:center;justify-content:center;gap:0.75rem;margin:1.25rem 0;">
+  <img src="/pub/snow.png" alt="Bouton Neige au sol" width="48" height="48" style="margin:0;padding:0.35rem;border:1px solid var(--doc-border);border-radius:0.5rem;background:var(--doc-surface);">
+  <figcaption style="color:var(--doc-muted);font-size:0.92rem;">Bouton « Neige au sol », à droite de la carte sous l'icône des couches.</figcaption>
+</figure>
+
+Le bouton s'utilise quand le centre de la carte se trouve dans une ville
+reconnue : il ouvre une boîte de dialogue pour indiquer s'il y a de la neige au
+sol dans les endroits non déneigés. Choisir **« Neige »** colore la ville avec
+le motif de neige et adapte le calcul d'itinéraire ; choisir **« Pas de neige »**
+retire l'indication.
+
+![Boîte de dialogue Neige au sol à Montréal ouverte depuis le bouton de la carte](/pub/docs/neige-bouton.jpg)
+
+![Exemple de carte Vélo info avec Montréal marquée enneigée](/pub/docs/neige-carte.jpg)
+
 ## Fédivers (ActivityPub)
 
 Vélo info est présent sur le Fédivers (Mastodon, GoToSocial, Pleroma, Akkoma,
@@ -285,4 +304,4 @@ autorisez l'application directement sur votre instance.
 | Neige au sol | Immédiat | Le clic sur « Neige au sol » met à jour l'état de la ville et vide le cache de routage des tronçons concernés. |
 | Signalements et commentaires | Immédiat | Un signalement actif modifie le coût des tronçons concernés dès que le cache est vidé ; un signalement désactivé n'a plus d'effet. |
 
-![Calendrier des mises à jour : OSM à minuit, travaux à 1 h, déneigement toutes les heures à la minute 15, signalements immédiats](/pub/docs/mises-a-jour.svg)
+
