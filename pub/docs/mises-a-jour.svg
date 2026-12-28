@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="310" viewBox="0 0 920 310" role="img" aria-labelledby="titre desc">
+  <title id="titre">Calendrier des mises à jour de Vélo info</title>
+  <desc id="desc">OpenStreetMap est importé chaque nuit à minuit, heure de Montréal. Les travaux routiers sont importés au démarrage et à 1 h. Le déneigement est mis à jour toutes les heures à la minute 15. Les signalements et la neige au sol sont immédiats.</desc>
+  <style>
+    .card { fill: #ffffff; stroke: #e4e4e7; }
+    .text { fill: #18181b; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .muted { fill: #52525b; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .line { stroke: #e4e4e7; }
+    @media (prefers-color-scheme: dark) {
+      .card { fill: #1e1e26; stroke: #3f3f46; }
+      .text { fill: #e5e5ea; }
+      .muted { fill: #a1a1aa; }
+      .line { stroke: #3f3f46; }
+    }
+  </style>
+
+  <rect class="card" x="1" y="1" width="918" height="308" rx="18"/>
+
+  <line class="line" x1="50" y1="152" x2="870" y2="152" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- 00:00 -->
+  <circle cx="135" cy="152" r="13" fill="#16a34a"/>
+  <circle cx="135" cy="152" r="5" fill="#ffffff"/>
+  <text class="text" x="135" y="112" text-anchor="middle" font-size="20" font-weight="700">00:00</text>
+  <text class="text" x="135" y="190" text-anchor="middle" font-size="14" font-weight="700">OpenStreetMap</text>
+  <text class="muted" x="135" y="210" text-anchor="middle" font-size="12">import complet</text>
+  <text class="muted" x="135" y="228" text-anchor="middle" font-size="12">et redémarrage</text>
+
+  <!-- 01:00 -->
+  <circle cx="350" cy="152" r="13" fill="#ea580c"/>
+  <circle cx="350" cy="152" r="5" fill="#ffffff"/>
+  <text class="text" x="350" y="112" text-anchor="middle" font-size="20" font-weight="700">01:00</text>
+  <text class="text" x="350" y="190" text-anchor="middle" font-size="14" font-weight="700">Travaux routiers</text>
+  <text class="muted" x="350" y="210" text-anchor="middle" font-size="12">16 sources municipales</text>
+  <text class="muted" x="350" y="228" text-anchor="middle" font-size="12">(+ au démarrage)</text>
+
+  <!-- minute 15 -->
+  <circle cx="575" cy="152" r="13" fill="#0284c7"/>
+  <circle cx="575" cy="152" r="5" fill="#ffffff"/>
+  <text class="text" x="575" y="112" text-anchor="middle" font-size="20" font-weight="700">:15</text>
+  <text class="text" x="575" y="190" text-anchor="middle" font-size="14" font-weight="700">Déneigement</text>
+  <text class="muted" x="575" y="210" text-anchor="middle" font-size="12">toutes les heures</text>
+  <text class="muted" x="575" y="228" text-anchor="middle" font-size="12">Montréal et Québec</text>
+
+  <!-- immédiat -->
+  <circle cx="795" cy="152" r="13" fill="#7c3aed"/>
+  <circle cx="795" cy="152" r="5" fill="#ffffff"/>
+  <text class="text" x="795" y="112" text-anchor="middle" font-size="18" font-weight="700">En continu</text>
+  <text class="text" x="795" y="190" text-anchor="middle" font-size="14" font-weight="700">Signalements</text>
+  <text class="muted" x="795" y="210" text-anchor="middle" font-size="12">et neige au sol</text>
+  <text class="muted" x="795" y="228" text-anchor="middle" font-size="12">effet immédiat</text>
+
+  <line class="line" x1="50" y1="258" x2="870" y2="258" stroke-width="1"/>
+  <text class="muted" x="460" y="283" text-anchor="middle" font-size="12">Heures en heure de Montréal (America/Montreal) · Les imports échoués conservent les dernières données connues.</text>
+</svg>

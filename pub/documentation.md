@@ -1,0 +1,277 @@
+# Documentation de Vélo info
+
+Vélo info est une carte cyclable collaborative. Cette page regroupe les
+informations utiles sur le calcul des itinéraires, la modification des données
+OpenStreetMap, les sources de données, les travaux routiers, le déneigement et
+le calendrier des mises à jour.
+
+## Itinéraires à vélo
+
+Le calcul d'itinéraire utilise le réseau routier et cyclable importé
+d'OpenStreetMap. Le départ et l'arrivée sont projetés sur le tronçon cyclable
+ou routier le plus proche. Si les deux points sont sur le même tronçon, le
+trajet direct est proposé.
+
+Deux itinéraires sont calculés en parallèle :
+
+- **l'itinéraire sûr**, proposé par défaut, privilégie les pistes cyclables,
+  les bandes cyclables, les rues calmes et les pentes douces ;
+- **l'itinéraire rapide**, plus proche du chemin le plus court, est moins
+  sensible au confort des aménagements mais respecte les mêmes interdictions.
+
+![Comparaison de l'itinéraire sûr et de l'itinéraire rapide](/pub/docs/itineraire-criteres.svg)
+
+Les principaux critères pris en compte sont :
+
+- les aménagements cyclables : `highway=cycleway`, `cyclestreet=yes`,
+  `cycleway=track`, `cycleway=lane`, `cycleway=shared_lane` et
+  `cycleway=share_busway` sont favorisés par rapport à une rue ordinaire ;
+- `bicycle=designated` rend une rue ou une voie de service nettement plus
+  attractive ; `bicycle=dismount` est autorisé mais pénalisé ;
+- les relations `route=bicycle` (dont la Route verte) apportent un léger bonus ;
+- la pente est calculée à partir des altitudes SRTM : les montées sont
+  pénalisées et les descentes sont plus rapides ;
+- les revêtements rugueux (`surface=sett`, `cobblestone`,
+  `unhewn_cobblestone`, `gravel`, `fine_gravel`) et `smoothness=bad` sont
+  pénalisés ;
+- les sens uniques sont respectés, sauf indication contraire vélo comme
+  `oneway:bicycle=no` ou `cycleway:left:oneway=no` /
+  `cycleway:right:oneway=no` ;
+- les traversiers (`route=ferry`) sont autorisés par défaut ; le bouton
+  « éviter traversier » permet de les exclure.
+
+Certains tronçons sont interdits ou fortement déconseillés au calcul :
+
+- `bicycle=no`, `highway=motorway`, `highway=proposed`,
+  `highway=construction`, `abandoned=yes`, `access=private` (sauf si
+  `bicycle=yes` ou `bicycle=designated`), `bicycle=discouraged` et
+  `routing:bicycle=use_sidepath` ;
+- `access=no` est très fortement pénalisé (par exemple une fermeture
+  saisonnière `access:conditional=no @ (Nov 16-Mar 31)` évaluée à l'import) ;
+- un passage piéton non marqué (`footway=crossing` + `crossing=unmarked`) n'est
+  pas traversé, même en `bicycle=dismount` ;
+- les travaux routiers actifs visibles sur la carte multiplient le coût du
+  tronçon par 10 ;
+- un signalement citoyen actif sur un tronçon multiplie aussi son coût par 10 ;
+  un signalement désactivé n'a plus d'effet ;
+- une rue piétonne (`highway=pedestrian`) n'est utilisée que si elle comporte
+  une indication cyclable (`bicycle=yes`, `designated`, `dismount` ou un tag
+  `cycleway*` reconnu).
+
+### Neige et itinéraires
+
+Le bouton « Neige au sol » permet d'indiquer qu'il y a de la neige dans une
+ville. Quand une ville est marquée enneigée :
+
+- un tronçon avec `winter_service=no` n'est plus traversable ;
+- une piste ou bande cyclable fermée l'hiver par
+  `cycleway:conditional=no @ (snow)` (ou `cycleway:left:conditional` /
+  `cycleway:right:conditional`) est retirée du calcul, comme sur la carte.
+
+Cette information est propre à la carte Vélo info et ne modifie pas
+OpenStreetMap.
+
+## Modifier les données sur OpenStreetMap
+
+Toutes les données de fond (rues, pistes cyclables, sens uniques, revêtements,
+noms, points d'intérêt) proviennent d'OpenStreetMap. Pour corriger la carte ou
+un itinéraire, il faut donc modifier OpenStreetMap.
+
+Depuis la carte Vélo info, le menu propose **« Éditer sur OpenStreetMap »** :
+il ouvre l'éditeur sur la zone et le niveau de zoom affichés. Il est aussi
+possible de se rendre directement sur [openstreetmap.org](https://www.openstreetmap.org/)
+et de créer un compte pour utiliser l'éditeur iD.
+
+![Ouvrir le menu puis choisir Éditer sur OpenStreetMap](/pub/docs/osm-edition.svg)
+
+Quelques tags importants pour le vélo :
+
+| Tag OSM | Effet dans Vélo info |
+| --- | --- |
+| `highway=cycleway` | Piste cyclable, très favorisée. |
+| `highway=path` + `bicycle=designated` | Sentier cyclable, favorisé. |
+| `highway=footway` + `bicycle=yes` ou `designated` | Trottoir ou passage autorisé aux vélos. |
+| `highway=pedestrian` + `bicycle=yes` ou `cycleway=*` | Rue piétonne praticable à vélo. |
+| `cycleway=track` / `lane` / `shared_lane` | Piste, bande ou voie partagée, avec des coûts différents. |
+| `cycleway:left`, `cycleway:right`, `cycleway:both` | Aménagement d'un seul côté ou des deux côtés. |
+| `cyclestreet=yes` | Rue cyclable, presque aussi confortable qu'une piste. |
+| `bicycle=yes` / `designated` | Autorise ou privilégie le vélo. |
+| `bicycle=no` | Interdit le tronçon au calcul d'itinéraire. |
+| `bicycle=dismount` | Autorise le passage à pied avec le vélo, avec une pénalité. |
+| `oneway=yes` + `oneway:bicycle=no` | Sens unique autorisé en contre-sens pour les vélos. |
+| `surface=gravel` / `fine_gravel` / `sett` / `cobblestone` | Revêtement dégradé, pénalisé. |
+| `smoothness=bad` | Chaussée en mauvais état, pénalisée. |
+| `access=private` | Interdit sauf si `bicycle=yes` ou `designated`. |
+| `access:conditional=no @ (Nov 16-Mar 31)` | Fermeture saisonnière prise en compte à la date de l'import. |
+| `winter_service=no` | Fermé l'hiver lorsque la ville est marquée enneigée. |
+| `cycleway:conditional=no @ (snow)` | Piste ou bande fermée en cas de neige. |
+| `route=ferry` | Traversier autorisé dans les itinéraires. |
+| Relation `route=bicycle` | Réseau cyclable, bonus léger. |
+| Relation `route=bicycle` + `cycle_network=CA:QC:RV` | Réseau officiel de la Route verte. |
+
+Pour les travaux ou entraves **temporaires**, il ne faut pas modifier
+OpenStreetMap : utilisez plutôt le mode **signaler** de Vélo info, ou les
+sources municipales des travaux. Les corrections OpenStreetMap, elles,
+n'apparaissent qu'après la prochaine mise à jour quotidienne des données OSM
+(voir la section « Mises à jour »).
+
+## Sources de données
+
+### OpenStreetMap et référentiels
+
+| Source | Utilisation |
+| --- | --- |
+| Extraits Geofabrik : Québec, Ontario, Nouveau-Brunswick, Maine, Vermont et New York (coupé à la boîte `-79.0,43.0,-71.0,45.5`) | Réseau routier et cyclable, pistes, noms de rues, points nommés, limites de villes, adresses, océans et relief. |
+| Données SRTM (`import_srtm.sh`) | Altitudes utilisées pour calculer la pente des tronçons. |
+| `all_way` et `transportation` | Base du graphe routier, de l'affichage des pistes et du recalage des travaux et du déneigement. |
+| Relations `route=bicycle` | Réseau cyclable et Route verte officielle du Québec. |
+
+### Travaux routiers
+
+Les travaux proviennent des sources municipales suivantes :
+
+| Source | Données |
+| --- | --- |
+| Ville de Montréal | WFS `entraves-polygonales`, découpé sur le réseau OSM. |
+| Ville de Westmount | `InfoTravauxPublic*`, état « en cours ». |
+| Ville de Québec | Flux WZDX `event_status = active`. |
+| Ville de Laval | Service ArcGIS `ing/Obstruction_14_jours` (données CC BY 4.0). |
+| Ville de Lévis | Service ArcGIS `TravauxInfra` (pavage et infrastructure linéaire en cours). |
+| Cité de Dorval | ArcGIS `Entraves2410_Vue`, entraves ponctuelles actives. |
+| Ville de Hampstead | ArcGIS `Reseau_Infotravaux_2023_Hampstead_L`, tronçons avec `Travaux <> 0`. |
+| Ville de Mont-Royal | API Opatech `public/get_projects`, tronçons en cours. |
+| Ville de Dollard-des-Ormeaux | Points de la carte interactive `actMapData` (`en-cours`, hors parcs). |
+| Ville de Gatineau | API Opatech `public/get_projects`, tronçons en cours. |
+| Ville de Sherbrooke | ArcGIS `Travaux/FeatureServer/0`. |
+| Ville de Longueuil | ArcGIS `Gestion_des_entraves_Diffusion/FeatureServer/1`, zones découpées sur le réseau OSM. |
+| Ville de Trois-Rivières | GeoJSON « Avis de grands travaux », zones découpées sur le réseau OSM. |
+| Ville de Saguenay | GeoJSON « Chantiers - 511 ». |
+| Ville de Repentigny | API Open511 `/api/events/`, événements actifs. |
+| Ville de Drummondville | ArcGIS `Travaux_2023/FeatureServer/1`, `EtatTravaux = 1`. |
+
+Les autres municipalités de l'île de Montréal (Baie-D'Urfé, Beaconsfield,
+Côte-Saint-Luc, Kirkland, Montréal-Est, Montréal-Ouest, Pointe-Claire,
+Sainte-Anne-de-Bellevue, Senneville et L'Île-Dorval) ne publient pas de
+géométrie exploitable pour l'instant.
+
+### Déneigement
+
+| Ville | Source | Données |
+| --- | --- | --- |
+| Montréal | [Info Neige](https://www.infoneige.ca/) (`genxml2.php`), données de la Ville de Montréal (CC BY 4.0) | Tronçons de rue et état du chargement de la neige. Info Neige n'expose pas d'API officielle : l'endpoint utilisé est celui de sa carte et peut changer sans préavis. |
+| Québec | Service ArcGIS public de la Ville de Québec (CC BY 4.0) | Polygones « Opération déneigement en cours » (`NOM`, `STATUT`) et points « Feux clignotants » (état du feu et du stationnement). |
+
+## Travaux routiers
+
+Les travaux en cours sont importés au démarrage de l'application, puis chaque
+nuit à **1 h (heure de Montréal)**, et recalés sur le réseau routier
+OpenStreetMap. Seuls les travaux actifs sont conservés : les entraves
+planifiées ou à venir sont ignorées.
+
+Chaque travail porte un **impact** :
+
+- `traffic` : voie de circulation touchée ;
+- `bike_path` : piste ou bande cyclable touchée ;
+- `blocked` : rue fermée ;
+- `parking` : stationnement seulement ;
+- `sidewalk` : trottoir seulement ;
+- `other` : autre impact sans effet vélo ;
+- `unknown` : la source ne permet pas de savoir.
+
+La carte et le calcul d'itinéraire ne retiennent que `traffic`, `bike_path`,
+`blocked` et `unknown`. Les travaux qui ne touchent que le stationnement ou un
+trottoir restent en base mais sont masqués. Les sources sans information
+d'impact gardent `unknown` : on ne cache jamais un travail qu'on ne sait pas
+classer.
+
+La couche des travaux n'est affichée qu'à partir du zoom 11. Un clic sur une
+zone ou un tronçon ouvre le panneau avec l'impact, la période, la rue et la
+municipalité source. Les travaux de stationnement ou de trottoir seulement
+n'apparaissent pas dans ce panneau.
+
+L'import peut être lancé manuellement :
+
+```sh
+cargo run -- --fetch-road-work [montreal|westmount|quebec|laval|levis|dorval|hampstead|montroyal|ddo|gatineau|sherbrooke|longueuil|trois-rivieres|saguenay|repentigny|drummondville]
+```
+
+Sans argument de source, toutes les sources sont importées. En cas d'échec
+d'import, une note est publiée sur le Fédivers (au plus une fois par six heures
+pour la même liste de sources) et reste consultable à `/ap/import-error/{id}`.
+
+## Déneigement et neige
+
+La couche « Déneigement » affiche l'état des opérations rue par rue à Montréal
+et à Québec. Elle est importée au démarrage puis **toutes les heures, à la
+minute 15**, et peut être lancée manuellement :
+
+```sh
+cargo run -- --fetch-snow-removal [montreal|quebec]
+```
+
+Sans argument, les deux villes sont importées. Chaque import ne remplace que
+ses propres lignes (`city = 'montreal'` ou `city = 'quebec'`) : un échec d'un
+côté ne vide pas l'autre. En cas d'échec ou de réponse incomplète, l'import
+précédent de la ville concernée est conservé.
+
+- **Montréal** : les tronçons de rue viennent d'Info Neige. Les codes bruts sont
+  traduits par la vue `snow_removal_status` (terminé, planifié, en cours, non
+  planifié, sans information).
+- **Québec** : deux couches sont importées, les opérations en cours (polygones)
+  et les feux clignotants (points). Seuls les feux allumés sont affichés.
+
+Seuls les états « en cours » (rose soutenu) et « planifié » (rose pâle) sont
+affichés par défaut, à partir du zoom 11. Un clic sur un tronçon, une zone ou
+un feu ouvre un panneau avec l'emplacement, l'état et un lien vers la source.
+
+À ne pas confondre avec l'indicateur **« Neige au sol »** de Vélo info, qui est
+une information déclarée par les utilisateurs pour une ville entière et qui
+sert à adapter le calcul d'itinéraire l'hiver (voir « Neige et itinéraires »).
+
+## Fédivers (ActivityPub)
+
+Vélo info est présent sur le Fédivers (Mastodon, GoToSocial, Pleroma, Akkoma,
+etc.). Les commentaires publiés sur la carte sont aussi des messages
+ActivityPub et les réponses envoyées depuis le Fédivers apparaissent sur la
+carte.
+
+- Compte principal : `@veloinfo@veloinfo.quebec`
+- Compte d'alertes (travaux et erreurs d'import) : `@veloinfo-alertes@veloinfo.quebec`
+- [Page d'explication et d'abonnement](/fediverse)
+- [Infos et nouvelles sur masto.bike](https://masto.bike/@veloinfo)
+- Profil ActivityPub : [`/ap/actor`](/ap/actor)
+
+Pour suivre Vélo info, recherchez `@veloinfo@veloinfo.quebec` dans votre
+instance Fédivers puis cliquez sur « Suivre ». Pour répondre à un commentaire,
+répondez directement à son message : la réponse sera enregistrée sur la carte.
+
+Vous pouvez aussi relier votre propre compte Mastodon, GoToSocial, Pleroma ou
+Akkoma depuis le menu de la carte (« Se connecter avec le Fédivers »), ou via
+la [page de connexion](/fediverse). Vos nouveaux signalements seront alors
+publiés automatiquement sur votre compte, avec la vignette de la carte et la
+photo éventuelle. Vélo info ne reçoit jamais votre mot de passe : vous
+autorisez l'application directement sur votre instance.
+
+## Mises à jour
+
+| Donnée | Fréquence | Détail |
+| --- | --- | --- |
+| OpenStreetMap | Chaque nuit à **minuit (heure de Montréal)** | L'application se redémarre et lance `import.sh` : téléchargement des extraits Geofabrik, reconstruction des tables `all_way`, `transportation`, `edge`, etc. Les corrections OSM sont visibles après cet import. |
+| Travaux routiers | Au démarrage, puis chaque nuit à **1 h (heure de Montréal)** | Les 16 sources sont rafraîchies et le cache des segments est rechargé. En développement, l'import est manuel. |
+| Déneigement | Au démarrage, puis **toutes les heures à la minute 15** | Montréal et Québec sont rafraîchis séparément. |
+| Neige au sol | Immédiat | Le clic sur « Neige au sol » met à jour l'état de la ville et vide le cache de routage des tronçons concernés. |
+| Signalements et commentaires | Immédiat | Un signalement actif modifie le coût des tronçons concernés dès que le cache est vidé ; un signalement désactivé n'a plus d'effet. |
+
+![Calendrier des mises à jour : OSM à minuit, travaux à 1 h, déneigement toutes les heures à la minute 15, signalements immédiats](/pub/docs/mises-a-jour.svg)
+
+En développement, l'import OSM peut être lancé manuellement avec :
+
+```sh
+./import.sh
+```
+
+Après un import manuel des travaux, les tuiles vectorielles de la carte
+peuvent rester en cache. En production, redémarrer Martin **avant** de
+recharger la carte permet d'éviter de conserver une ancienne tuile sous la
+nouvelle URL versionnée. Martin garde sinon ses tuiles au plus une heure en
+mémoire.

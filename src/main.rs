@@ -79,6 +79,7 @@ mod activity_pub;
 mod auth;
 mod component;
 mod db;
+mod documentation;
 mod fediverse;
 mod preview;
 mod score_selector_controler;
@@ -443,6 +444,7 @@ async fn main() {
         .route("/pub/service-worker.js", get(service_worker_js))
         .route("/health-check", get(|| async { "ok" }))
         .route("/version", get(version))
+        .route("/documentation", get(documentation::documentation))
         // Statistiques d'usage internes (remplace Matomo)
         .route("/stats", get(usage::usage_page))
         .route("/stats/track", post(usage::usage_track))

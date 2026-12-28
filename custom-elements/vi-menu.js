@@ -114,10 +114,10 @@ class ViMenu extends HTMLElement {
                     </div>
                 </md-menu-item>
                 <md-menu-item>
-                    <a href="/fediverse" style="display: flex; align-items: center;">
-                        <span class="material-icons" style="font-size: 1.5rem; margin-right: 0.5em;">public</span>
+                    <a href="/documentation" style="display: flex; align-items: center;">
+                        <span class="material-icons" style="font-size: 1.5rem; margin-right: 0.5em;">menu_book</span>
                         <div style="font-size: 1.125rem;">
-                            Commentaires sur le Fédivers
+                            Documentation
                         </div>
                     </a>
                 </md-menu-item>

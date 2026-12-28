@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="390" viewBox="0 0 920 390" role="img" aria-labelledby="titre desc">
+  <title id="titre">Deux itinéraires à vélo proposés</title>
+  <desc id="desc">À gauche, l'itinéraire sûr suit une piste cyclable avec une pente douce. À droite, l'itinéraire rapide suit une rue principale plus directe mais moins confortable. Une légende explique les couleurs.</desc>
+  <style>
+    .card { fill: #ffffff; stroke: #e4e4e7; }
+    .panel { fill: #fafafa; stroke: #e4e4e7; }
+    .text { fill: #18181b; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .muted { fill: #52525b; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .grid { stroke: #e4e4e7; }
+    .local { stroke: #a1a1aa; }
+    .primary { stroke: #fb923c; }
+    .cycle { stroke: #15803d; }
+    .route { stroke: #2563eb; }
+    .badge-safe { fill: #dcfce7; }
+    .badge-fast { fill: #dbeafe; }
+    .safe-text { fill: #166534; }
+    .fast-text { fill: #1d4ed8; }
+    @media (prefers-color-scheme: dark) {
+      .card { fill: #1e1e26; stroke: #3f3f46; }
+      .panel { fill: #252530; stroke: #3f3f46; }
+      .text { fill: #e5e5ea; }
+      .muted { fill: #a1a1aa; }
+      .grid { stroke: #3f3f46; }
+      .local { stroke: #71717a; }
+      .badge-safe { fill: #14532d; }
+      .badge-fast { fill: #1e3a8a; }
+      .safe-text { fill: #bbf7d0; }
+      .fast-text { fill: #bfdbfe; }
+    }
+  </style>
+
+  <rect class="card" x="1" y="1" width="918" height="388" rx="18"/>
+
+  <!-- Panneau itinéraire sûr -->
+  <rect class="panel" x="20" y="18" width="430" height="274" rx="14"/>
+  <rect class="badge-safe" x="36" y="32" width="128" height="28" rx="14"/>
+  <text class="safe-text" x="100" y="51" text-anchor="middle" font-size="14" font-weight="700">Itinéraire sûr</text>
+
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path class="grid" stroke-width="2" d="M36 95 H434 M36 155 H434 M36 215 H434 M105 76 V272 M205 76 V272 M305 76 V272 M395 76 V272"/>
+    <path class="local" stroke-width="8" d="M55 250 C140 235 200 245 280 230 C340 218 380 195 420 175"/>
+    <path class="primary" stroke-width="12" d="M55 250 L420 105"/>
+    <path class="cycle" stroke-width="15" d="M55 250 C105 268 145 268 185 248 C235 222 250 205 285 195 C330 180 355 150 420 105"/>
+    <path class="route" stroke-width="5" stroke-dasharray="1 0" d="M55 250 C105 268 145 268 185 248 C235 222 250 205 285 195 C330 180 355 150 420 105"/>
+  </g>
+  <circle cx="55" cy="250" r="8" fill="#dc2626" stroke="#ffffff" stroke-width="3"/>
+  <circle cx="420" cy="105" r="8" fill="#2563eb" stroke="#ffffff" stroke-width="3"/>
+  <text class="muted" x="70" y="286" font-size="12">Départ</text>
+  <text class="muted" x="398" y="92" font-size="12">Arrivée</text>
+
+  <rect x="225" y="116" width="180" height="44" rx="10" fill="#ffffff" fill-opacity="0.92" stroke="#e4e4e7"/>
+  <text class="text" x="315" y="135" text-anchor="middle" font-size="13" font-weight="600">Piste cyclable</text>
+  <text class="muted" x="315" y="152" text-anchor="middle" font-size="12">pente douce, détour assumé</text>
+
+  <rect x="278" y="236" width="158" height="36" rx="10" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="357" y="259" text-anchor="middle" font-size="12" fill="#9a3412">rue directe plus pentue</text>
+
+  <!-- Panneau itinéraire rapide -->
+  <rect class="panel" x="470" y="18" width="430" height="274" rx="14"/>
+  <rect class="badge-fast" x="486" y="32" width="142" height="28" rx="14"/>
+  <text class="fast-text" x="557" y="51" text-anchor="middle" font-size="14" font-weight="700">Itinéraire rapide</text>
+
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path class="grid" stroke-width="2" d="M486 95 H884 M486 155 H884 M486 215 H884 M555 76 V272 M655 76 V272 M755 76 V272 M845 76 V272"/>
+    <path class="local" stroke-width="8" d="M505 250 C590 235 650 245 730 230 C790 218 830 195 870 175"/>
+    <path class="cycle" stroke-width="15" d="M505 250 C555 268 595 268 635 248 C685 222 700 205 735 195 C780 180 805 150 870 105"/>
+    <path class="primary" stroke-width="12" d="M505 250 L870 105"/>
+    <path class="route" stroke-width="5" d="M505 250 L870 105"/>
+  </g>
+  <circle cx="505" cy="250" r="8" fill="#dc2626" stroke="#ffffff" stroke-width="3"/>
+  <circle cx="870" cy="105" r="8" fill="#2563eb" stroke="#ffffff" stroke-width="3"/>
+  <text class="muted" x="520" y="286" font-size="12">Départ</text>
+  <text class="muted" x="848" y="92" font-size="12">Arrivée</text>
+
+  <rect x="655" y="160" width="178" height="44" rx="10" fill="#ffffff" fill-opacity="0.92" stroke="#e4e4e7"/>
+  <text class="text" x="744" y="179" text-anchor="middle" font-size="13" font-weight="600">Rue principale</text>
+  <text class="muted" x="744" y="196" text-anchor="middle" font-size="12">plus court, moins confortable</text>
+
+  <!-- Légende -->
+  <g font-size="13">
+    <line class="cycle" x1="36" y1="330" x2="76" y2="330" stroke-width="12" stroke-linecap="round"/>
+    <text class="text" x="86" y="335">piste / bande cyclable</text>
+
+    <line class="primary" x1="280" y1="330" x2="320" y2="330" stroke-width="12" stroke-linecap="round"/>
+    <text class="text" x="330" y="335">rue principale</text>
+
+    <line class="local" x1="474" y1="330" x2="514" y2="330" stroke-width="8" stroke-linecap="round"/>
+    <text class="text" x="524" y="335">rue locale</text>
+
+    <line class="route" x1="642" y1="330" x2="682" y2="330" stroke-width="5" stroke-linecap="round"/>
+    <text class="text" x="692" y="335">itinéraire proposé</text>
+
+    <line x1="36" y1="363" x2="76" y2="363" stroke="#dc2626" stroke-width="5" stroke-dasharray="9 6" stroke-linecap="round"/>
+    <text class="text" x="86" y="368">travaux ou signalement actif : coût multiplié par 10</text>
+  </g>
+</svg>

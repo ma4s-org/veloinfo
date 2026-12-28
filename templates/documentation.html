@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Documentation — Vélo info</title>
+    <link rel="icon" href="/pub/favicon.ico">
+    <link href="/pub/veloinfo.css" rel="stylesheet">
+    <script>
+        document.documentElement.setAttribute(
+            'data-theme',
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light',
+        );
+    </script>
+    <style>
+        :root {
+            --doc-bg: rgb(250 250 250);
+            --doc-surface: white;
+            --doc-text: rgb(24 24 27);
+            --doc-muted: rgb(82 82 91);
+            --doc-border: rgb(228 228 231);
+            --doc-code-bg: rgb(244 244 245);
+            --doc-link: rgb(29 78 216);
+        }
+
+        :root[data-theme="dark"] {
+            --doc-bg: rgb(18 18 24);
+            --doc-surface: rgb(30 30 38);
+            --doc-text: rgb(229 229 234);
+            --doc-muted: rgb(161 161 170);
+            --doc-border: rgb(63 63 70);
+            --doc-code-bg: rgb(38 38 48);
+            --doc-link: rgb(147 197 253);
+        }
+
+        body {
+            background: var(--doc-bg);
+            color: var(--doc-text);
+            font-family: Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
+            line-height: 1.65;
+        }
+
+        main {
+            max-width: 56rem;
+            margin: 0 auto;
+            padding: 1.5rem 1.25rem 4rem;
+        }
+
+        .topbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 2rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--doc-border);
+            font-size: 0.95rem;
+        }
+
+        .topbar a {
+            color: var(--doc-link);
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .topbar a:hover {
+            text-decoration: underline;
+        }
+
+        .content h1 {
+            font-size: 2rem;
+            line-height: 1.2;
+            margin-bottom: 1rem;
+        }
+
+        .content h2 {
+            font-size: 1.4rem;
+            line-height: 1.3;
+            margin: 2.25rem 0 0.85rem;
+            padding-bottom: 0.35rem;
+            border-bottom: 1px solid var(--doc-border);
+        }
+
+        .content h3 {
+            font-size: 1.1rem;
+            margin: 1.6rem 0 0.6rem;
+        }
+
+        .content p,
+        .content ul,
+        .content ol,
+        .content blockquote,
+        .content pre,
+        .content table {
+            margin-bottom: 1rem;
+        }
+
+        .content ul,
+        .content ol {
+            padding-left: 1.5rem;
+        }
+
+        .content li {
+            margin: 0.25rem 0;
+        }
+
+        .content a {
+            color: var(--doc-link);
+        }
+
+        .content img {
+            display: block;
+            max-width: 100%;
+            height: auto;
+            margin: 1.25rem auto;
+            border-radius: 0.75rem;
+        }
+
+        .content p > img:only-child {
+            margin-top: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .content code {
+            background: var(--doc-code-bg);
+            border: 1px solid var(--doc-border);
+            border-radius: 0.25rem;
+            padding: 0.1rem 0.3rem;
+            font-size: 0.9em;
+        }
+
+        .content pre {
+            background: var(--doc-code-bg);
+            border: 1px solid var(--doc-border);
+            border-radius: 0.5rem;
+            padding: 0.9rem 1rem;
+            overflow-x: auto;
+        }
+
+        .content pre code {
+            background: none;
+            border: 0;
+            padding: 0;
+        }
+
+        .content table {
+            display: block;
+            width: 100%;
+            overflow-x: auto;
+            border-collapse: collapse;
+            font-size: 0.95rem;
+        }
+
+        .content th,
+        .content td {
+            border: 1px solid var(--doc-border);
+            padding: 0.45rem 0.65rem;
+            text-align: left;
+            vertical-align: top;
+        }
+
+        .content th {
+            background: var(--doc-code-bg);
+            font-weight: 600;
+        }
+
+        .content blockquote {
+            margin-left: 0;
+            padding-left: 1rem;
+            border-left: 3px solid var(--doc-border);
+            color: var(--doc-muted);
+        }
+
+        .content hr {
+            border: 0;
+            border-top: 1px solid var(--doc-border);
+            margin: 2rem 0;
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <nav class="topbar">
+            <a href="/">← Retour à la carte</a>
+            <span style="color: var(--doc-muted);">Documentation Vélo info</span>
+        </nav>
+        <article class="content">{{ content }}</article>
+    </main>
+</body>
+
+</html>
