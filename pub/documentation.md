@@ -224,30 +224,18 @@ zone ou un tronçon ouvre le panneau avec l'impact, la période, la rue et la
 municipalité source. Les travaux de stationnement ou de trottoir seulement
 n'apparaissent pas dans ce panneau.
 
-L'import peut être lancé manuellement :
-
-```sh
-cargo run -- --fetch-road-work [montreal|westmount|quebec|laval|levis|dorval|hampstead|montroyal|ddo|gatineau|sherbrooke|longueuil|trois-rivieres|saguenay|repentigny|drummondville]
-```
-
-Sans argument de source, toutes les sources sont importées. En cas d'échec
-d'import, une note est publiée sur le Fédivers (au plus une fois par six heures
-pour la même liste de sources) et reste consultable à `/ap/import-error/{id}`.
+En cas d'échec d'import, une note est publiée sur le Fédivers (au plus une
+fois par six heures pour la même liste de sources) et reste consultable à
+`/ap/import-error/{id}`.
 
 ## Déneigement et neige
 
 La couche « Déneigement » affiche l'état des opérations rue par rue à Montréal
 et à Québec. Elle est importée au démarrage puis **toutes les heures, à la
-minute 15**, et peut être lancée manuellement :
-
-```sh
-cargo run -- --fetch-snow-removal [montreal|quebec]
-```
-
-Sans argument, les deux villes sont importées. Chaque import ne remplace que
-ses propres lignes (`city = 'montreal'` ou `city = 'quebec'`) : un échec d'un
-côté ne vide pas l'autre. En cas d'échec ou de réponse incomplète, l'import
-précédent de la ville concernée est conservé.
+minute 15**. Chaque import ne remplace que ses propres lignes
+(`city = 'montreal'` ou `city = 'quebec'`) : un échec d'un côté ne vide pas
+l'autre. En cas d'échec ou de réponse incomplète, l'import précédent de la
+ville concernée est conservé.
 
 - **Montréal** : les tronçons de rue viennent d'Info Neige. Les codes bruts sont
   traduits par la vue `snow_removal_status` (terminé, planifié, en cours, non
@@ -291,22 +279,10 @@ autorisez l'application directement sur votre instance.
 
 | Donnée | Fréquence | Détail |
 | --- | --- | --- |
-| OpenStreetMap | Chaque nuit à **minuit (heure de Montréal)** | L'application se redémarre et lance `import.sh` : téléchargement des extraits Geofabrik, reconstruction des tables `all_way`, `transportation`, `edge`, etc. Les corrections OSM sont visibles après cet import. |
-| Travaux routiers | Au démarrage, puis chaque nuit à **1 h (heure de Montréal)** | Les 16 sources sont rafraîchies et le cache des segments est rechargé. En développement, l'import est manuel. |
+| OpenStreetMap | Chaque nuit à **minuit (heure de Montréal)** | L'application redémarre et réimporte les extraits Geofabrik : reconstruction des tables `all_way`, `transportation`, `edge`, etc. Les corrections OSM sont visibles après cet import. |
+| Travaux routiers | Au démarrage, puis chaque nuit à **1 h (heure de Montréal)** | Les 16 sources sont rafraîchies et le cache des segments est rechargé. |
 | Déneigement | Au démarrage, puis **toutes les heures à la minute 15** | Montréal et Québec sont rafraîchis séparément. |
 | Neige au sol | Immédiat | Le clic sur « Neige au sol » met à jour l'état de la ville et vide le cache de routage des tronçons concernés. |
 | Signalements et commentaires | Immédiat | Un signalement actif modifie le coût des tronçons concernés dès que le cache est vidé ; un signalement désactivé n'a plus d'effet. |
 
 ![Calendrier des mises à jour : OSM à minuit, travaux à 1 h, déneigement toutes les heures à la minute 15, signalements immédiats](/pub/docs/mises-a-jour.svg)
-
-En développement, l'import OSM peut être lancé manuellement avec :
-
-```sh
-./import.sh
-```
-
-Après un import manuel des travaux, les tuiles vectorielles de la carte
-peuvent rester en cache. En production, redémarrer Martin **avant** de
-recharger la carte permet d'éviter de conserver une ancienne tuile sous la
-nouvelle URL versionnée. Martin garde sinon ses tuiles au plus une heure en
-mémoire.
