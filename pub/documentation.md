@@ -5,6 +5,41 @@ informations utiles sur le calcul des itinéraires, la modification des données
 OpenStreetMap, les sources de données, les travaux routiers, le déneigement et
 le calendrier des mises à jour.
 
+## Signalements citoyens
+
+Les signalements servent à faire remonter un problème **temporaire** observé
+sur le terrain : entrave non répertoriée, travaux, fermeture, revêtement
+dégradé, danger, etc. Ils sont enregistrés dans la base de Vélo info et ne
+modifient pas OpenStreetMap.
+
+Pour créer un signalement :
+
+1. cliquez sur la carte à l'endroit concerné pour ouvrir le panneau du point ;
+2. cliquez sur **« signaler »** ;
+3. cliquez sur la carte pour étendre le segment le long de la rue, puis
+   ajoutez au besoin un nom, un commentaire et une photo (appareil photo ou
+   fichier) ;
+4. cliquez sur **« enregistrer »**.
+
+Un compte n'est pas nécessaire : l'auteur est identifié par un cookie anonyme,
+et le nom affiché est facultatif. Le signalement apparaît immédiatement sur la
+carte et dans la liste des contributions. Chaque signalement peut recevoir des
+commentaires et des réponses ; les réponses envoyées depuis le Fédivers sont
+aussi enregistrées sur la carte.
+
+Un signalement peut être **masqué** depuis son panneau de détail (bouton
+« masquer ») puis réaffiché plus tard. Masqué, il reste consultable dans la
+liste des contributions mais disparaît de la carte et n'est plus utilisé par le
+calcul d'itinéraire. Un signalement actif sur un tronçon multiplie son coût par
+10, immédiatement après l'enregistrement ou le masquage.
+
+![Les quatre étapes pour créer un signalement citoyen](/pub/docs/signalement.svg)
+
+À ne pas confondre avec les **travaux routiers** officiels, importés
+automatiquement des sources municipales, ni avec les corrections permanentes
+d'OpenStreetMap. Pour une entrave temporaire absente des sources municipales,
+utilisez le mode « signaler ».
+
 ## Itinéraires à vélo
 
 Le calcul d'itinéraire utilise le réseau routier et cyclable importé
