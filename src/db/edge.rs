@@ -1231,46 +1231,6 @@ impl Edge {
         }
     }
 
-    pub async fn get_edge_by_city(
-        city_name: &str,
-        conn: &sqlx::Pool<Postgres>,
-    ) -> Result<Vec<Edge>, sqlx::Error> {
-        let edges: Vec<Edge> = sqlx::query_as(
-            r#"SELECT
-                e.id,
-                e.source,
-                e.target,
-                ST_X(ST_Transform(ST_SetSRID(ST_MakePoint(e.x1, e.y1), 3857), 4326)) as lon1,
-                ST_Y(ST_Transform(ST_SetSRID(ST_MakePoint(e.x1, e.y1), 3857), 4326)) as lat1,
-                ST_X(ST_Transform(ST_SetSRID(ST_MakePoint(e.x2, e.y2), 3857), 4326)) as lon2,
-                ST_Y(ST_Transform(ST_SetSRID(ST_MakePoint(e.x2, e.y2), 3857), 4326)) as lat2,
-                e.tags,
-                e.way_id,
-                e.tags->>'name' as name, 
-                st_length(e.geom) as length,
-                rw.geom is not null as road_work,
-                in_bicycle_route,
-                r.geom is not null as reported,
-                case when csnow.city_name is not null then true else false end as snow,
-                e.elevation_start,
-                e.elevation_end
-            FROM edge e
-            left join road_work rw on (
-                (GeometryType(rw.geom) = 'POINT' AND ST_DWithin(e.geom, rw.geom, 20))
-                OR (GeometryType(rw.geom) <> 'POINT' AND ST_Intersects(e.geom, rw.geom))
-            )
-            AND rw.impact IN ('traffic', 'bike_path', 'blocked', 'unknown')
-            left join report r on ST_Intersects(e.geom, r.geom) and r.enabled = true
-            left join city_snow csnow on csnow.city_name = e.city_name
-            WHERE e.city_name = $1"#,
-        )
-        .bind(city_name)
-        .fetch_all(conn)
-        .await?;
-
-        Ok(edges)
-    }
-
     #[allow(dead_code)]
     pub async fn change_scores(node_ids: Vec<i64>, conn: &sqlx::Pool<Postgres>) {
         let conn = conn.clone();

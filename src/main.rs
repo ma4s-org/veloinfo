@@ -41,6 +41,7 @@ use crate::utils::quebec_snow;
 use crate::utils::repentigny;
 use crate::utils::saguenay;
 use crate::utils::sherbrooke;
+use crate::utils::snow_on_ground;
 use crate::utils::trois_rivieres;
 use crate::utils::westmount;
 use crate::utils::proxy::martin_proxy;
@@ -59,7 +60,7 @@ use axum::routing::post;
 use axum::routing::{get, Router};
 use component::route_panel::route;
 use component::style::style;
-use db::city_snow::{city_snow_mvt, post_city_snow};
+use db::city_snow::city_snow_mvt;
 use db::edge::Edge;
 use db::snow_removal::{snow_removal, snow_removal_details, snow_removal_mvt};
 use lazy_static::lazy_static;
@@ -221,6 +222,13 @@ async fn main() {
         return;
     }
 
+    // Import ponctuel de la neige au sol (observations ECCC + repli GEM) :
+    //   cargo run -- --fetch-snow-on-ground
+    if env::args().any(|arg| arg == "--fetch-snow-on-ground") {
+        snow_on_ground::fetch_snow_on_ground_data(&conn).await;
+        return;
+    }
+
     // Livraison des activités ActivityPub en arrière-plan
     tokio::spawn(activity_pub::run_delivery_worker(conn.clone()));
 
@@ -303,9 +311,10 @@ async fn main() {
             .unwrap();
         sched_restart.start().await.unwrap();
 
-        // Une copie pour le planificateur du chargement de la neige, avant que
-        // le planificateur des travaux ne déplace `conn`.
+        // Des copies pour les planificateurs de la neige, avant que celui des
+        // travaux ne déplace `conn`.
         let conn_snow = conn.clone();
+        let conn_ground_snow = conn.clone();
 
         let sched_road_work = JobScheduler::new().await.unwrap();
         sched_road_work
@@ -349,6 +358,27 @@ async fn main() {
             .await
             .unwrap();
         sched_snow.start().await.unwrap();
+
+        // Neige au sol : observations ECCC et modèle GEM, rafraîchies toutes
+        // les heures à la minute 20. Les choix manuels restent prioritaires.
+        let sched_ground_snow = JobScheduler::new().await.unwrap();
+        sched_ground_snow
+            .add(
+                Job::new_tz(
+                    "0 20 * * * *",
+                    chrono_tz::America::Montreal,
+                    move |_uuid, _lock| {
+                        let conn_clone = conn_ground_snow.clone();
+                        tokio::spawn(async move {
+                            snow_on_ground::fetch_snow_on_ground_data(&conn_clone).await;
+                        });
+                    },
+                )
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        sched_ground_snow.start().await.unwrap();
     }
 
     // Rafraîchit les travaux dès le démarrage, sans attendre le cron de 1 h.
@@ -369,6 +399,7 @@ async fn main() {
             fetch_all_road_works(&conn_startup).await;
             info_neige::fetch_info_neige_data(&conn_startup).await;
             quebec_snow::fetch_quebec_snow_data(&conn_startup).await;
+            snow_on_ground::fetch_snow_on_ground_data(&conn_startup).await;
         });
     }
 
@@ -400,8 +431,7 @@ async fn main() {
             "/segment_between/{start_lng}/{start_lat}/{end_lng}/{end_lat}",
             get(segment_between),
         )
-        // Gestion de la neige
-        .route("/city_snow_edit", post(post_city_snow))
+        // Neige au sol (alimentée automatiquement depuis ECCC)
         .route("/city_snow", get(city_snow))
         .route("/city_snow/{z}/{x}/{y}", get(city_snow_mvt))
         // Déneigement (Montréal et Québec)

@@ -97,8 +97,9 @@ Certains tronçons sont interdits ou fortement déconseillés au calcul :
 
 ### Neige et itinéraires
 
-Le bouton « Neige au sol » permet d'indiquer qu'il y a de la neige dans une
-ville. Quand une ville est marquée enneigée :
+La présence de neige au sol est déterminée automatiquement pour chaque ville
+(analyse CaLDAS-NSRPS d'Environnement et Changement climatique Canada). Quand
+une ville est marquée enneigée :
 
 - un tronçon avec `winter_service=no` n'est plus traversable ;
 - une piste ou bande cyclable fermée l'hiver par
@@ -198,6 +199,12 @@ géométrie exploitable pour l'instant.
 | Montréal | [Info Neige](https://www.infoneige.ca/) (`genxml2.php`), données de la Ville de Montréal (CC BY 4.0) | Tronçons de rue et état du chargement de la neige. Info Neige n'expose pas d'API officielle : l'endpoint utilisé est celui de sa carte et peut changer sans préavis. |
 | Québec | Service ArcGIS public de la Ville de Québec (CC BY 4.0) | Polygones « Opération déneigement en cours » (`NOM`, `STATUT`) et points « Feux clignotants » (état du feu et du stationnement). |
 
+### Neige au sol
+
+| Source | Données |
+| --- | --- |
+| Environnement et Changement climatique Canada, CaLDAS-NSRPS 2,5 km via [GeoMet](https://geo.weather.gc.ca/geomet) (licence du gouvernement ouvert – Canada) | Analyse de profondeur de neige au sol `CaLDAS-NSRPS_2.5km_SnowDepth` (m), grille HRDPS 2,5 km mise à jour toutes les 3 heures, échantillonnée au point représentatif de chaque ville. |
+
 ## Travaux routiers
 
 Les travaux en cours sont importés au démarrage de l'application, puis chaque
@@ -249,24 +256,13 @@ Seuls les états « en cours » (rose soutenu) et « planifié » (rose pâle) s
 affichés par défaut, à partir du zoom 11. Un clic sur un tronçon, une zone ou
 un feu ouvre un panneau avec l'emplacement, l'état et un lien vers la source.
 
-À ne pas confondre avec l'indicateur **« Neige au sol »** de Vélo info, qui est
-une information déclarée par les utilisateurs pour une ville entière et qui
-sert à adapter le calcul d'itinéraire l'hiver (voir « Neige et itinéraires »).
-
-### Le bouton « Neige au sol »
-
-<figure style="display:flex;align-items:center;justify-content:center;gap:0.75rem;margin:1.25rem 0;">
-  <img src="/pub/snow.png" alt="Bouton Neige au sol" width="48" height="48" style="margin:0;padding:0.35rem;border:1px solid var(--doc-border);border-radius:0.5rem;background:var(--doc-surface);">
-  <figcaption style="color:var(--doc-muted);font-size:0.92rem;">Bouton « Neige au sol », à droite de la carte sous l'icône des couches.</figcaption>
-</figure>
-
-Le bouton s'utilise quand le centre de la carte se trouve dans une ville
-reconnue : il ouvre une boîte de dialogue pour indiquer s'il y a de la neige au
-sol dans les endroits non déneigés. Choisir **« Neige »** colore la ville avec
-le motif de neige et adapte le calcul d'itinéraire ; choisir **« Pas de neige »**
-retire l'indication.
-
-<img src="/pub/docs/neige-bouton.jpg" alt="Boîte de dialogue Neige au sol à Montréal ouverte depuis le bouton de la carte" style="width:100%;max-width:760px;">
+À ne pas confondre avec l'indicateur **« Neige au sol »** de Vélo info, qui
+décrit la présence de neige au sol pour une ville entière et sert à adapter le
+calcul d'itinéraire l'hiver (voir « Neige et itinéraires »). Il est alimenté
+automatiquement toutes les heures à partir de l'analyse de neige au sol
+CaLDAS-NSRPS (grille 2,5 km) d'Environnement et Changement climatique Canada,
+publiée par GeoMet : une ville est marquée enneigée à partir de 1 cm de neige
+au point représentatif de son territoire.
 
 <img src="/pub/docs/neige-carte.jpg" alt="Exemple de carte Vélo info avec Montréal marquée enneigée" style="width:100%;max-width:820px;">
 
@@ -301,7 +297,7 @@ autorisez l'application directement sur votre instance.
 | OpenStreetMap | Chaque nuit à **minuit (heure de Montréal)** | L'application redémarre et réimporte les extraits Geofabrik : reconstruction des tables `all_way`, `transportation`, `edge`, etc. Les corrections OSM sont visibles après cet import. |
 | Travaux routiers | Au démarrage, puis chaque nuit à **1 h (heure de Montréal)** | Les 16 sources sont rafraîchies et le cache des segments est rechargé. |
 | Déneigement | Au démarrage, puis **toutes les heures à la minute 15** | Montréal et Québec sont rafraîchis séparément. |
-| Neige au sol | Immédiat | Le clic sur « Neige au sol » met à jour l'état de la ville et vide le cache de routage des tronçons concernés. |
+| Neige au sol | Au démarrage, puis **toutes les heures à la minute 20** | Analyse ECCC CaLDAS-NSRPS (grille 2,5 km) via GeoMet WCS ; les villes qui changent d'état voient le cache de routage vidé. |
 | Signalements et commentaires | Immédiat | Un signalement actif modifie le coût des tronçons concernés dès que le cache est vidé ; un signalement désactivé n'a plus d'effet. |
 
 

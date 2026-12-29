@@ -71,12 +71,6 @@ class ViMain extends HTMLElement {
                         style="border-radius: 0.375rem; border-width: 1px; border-color: rgb(209 213 219); cursor: pointer;">
                         <img style="width: 29px; height: 29px; background-color: var(--vi-surface,rgb(255 255 255)); border-radius: 0.375rem; align-self: center;" src="/pub/layers.png">
                     </div>
-                    <div id="snow_button"
-                        style="border-radius: 0.375rem; border-width: 1px; border-color: rgb(209 213 219); margin-top: 4px;
-                               display: flex; justify-content: center; align-items: center; background-color: var(--vi-surface,white);
-                               width: 31px; height: 31px; cursor: pointer;">
-                        <img style="width: 24px; height: 24px;" src="/pub/snow.png">
-                    </div>
                     <div id="sound_button"
                         style="border-radius: 0.375rem; border-width: 1px; border-color: rgb(209 213 219); margin-top: 4px;
                                display: none; justify-content: center; align-items: center; background-color: var(--vi-surface,white);
@@ -102,16 +96,6 @@ class ViMain extends HTMLElement {
                 <vi-mobilizon-events></vi-mobilizon-events>
             </div>
             <vi-install-banner></vi-install-banner>
-            <md-dialog id="city_snow_dialog">
-                <div slot="headline" id="headline">Neige au sol à <span class="city_name" style="font-weight: bold;"></span></div>
-                <div slot="content">
-                    <p>Indiquez si vous avez de la neige au sol dans les endroits non déneigés</p>
-                </div>
-                <div slot="actions" style="display: flex; gap: 8px; justify-content: center;">
-                    <md-filled-button id="snow_yes">Neige</md-filled-button>
-                    <md-filled-button id="snow_no">Pas de neige</md-filled-button>
-                </div>
-            </md-dialog>
         `;
   }
 
@@ -137,40 +121,6 @@ class ViMain extends HTMLElement {
       let viLayers = new ViLayers(this);
       info.innerHTML = ``;
       info.appendChild(viLayers);
-    });
-
-    this.querySelector('#snow_button').addEventListener('click', async () => {
-      const map = this.map;
-      const centerPoint = map.project(map.getCenter());
-      const dialog = this.querySelector('#city_snow_dialog');
-      const features = map.queryRenderedFeatures(centerPoint, { layers: ['city'] });
-      if (!features.length) return;
-      const cityName = features[0].properties.name;
-      dialog.querySelector('.city_name').textContent = cityName;
-      dialog.show();
-
-      const updateSnow = async (snow) => {
-        this.querySelector("#snow_yes").disabled = true;
-        this.querySelector("#snow_no").disabled = true;
-        await fetch('/city_snow_edit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: cityName, snow })
-        });
-        dialog.close();
-        // on vide les caches
-        const cacheNames = await caches.keys();
-        Promise.all(
-          cacheNames.map(name => caches.delete(name))
-        );
-        this.querySelector("#snow_yes").disabled = false;
-        this.querySelector("#snow_no").disabled = false;
-        map.getSource('city_snow').setUrl(`${window.location.origin}/city_snow?t=${Date.now()}`);
-        map.getSource('bike_path').setUrl(`${window.location.origin}/bike_path?t=${Date.now()}`);
-      };
-
-      this.querySelector('#snow_yes').onclick = () => updateSnow(true);
-      this.querySelector('#snow_no').onclick = () => updateSnow(false);
     });
 
     this.querySelector('#sound_button').addEventListener('click', () => {

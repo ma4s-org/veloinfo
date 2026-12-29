@@ -15,7 +15,8 @@
     },
     "city_snow": {
       "type": "vector",
-      "url": "{{veloinfo_url}}/city_snow"
+      "url": "{{veloinfo_url}}/city_snow",
+      "attribution": "Environnement et Changement climatique Canada (CaLDAS-NSRPS 2,5 km)"
     },
     "snow_removal": {
       "type": "vector",

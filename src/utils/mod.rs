@@ -20,5 +20,6 @@ pub mod repentigny;
 pub mod road_work_import;
 pub mod saguenay;
 pub mod sherbrooke;
+pub mod snow_on_ground;
 pub mod trois_rivieres;
 pub mod westmount;

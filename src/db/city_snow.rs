@@ -1,80 +1,14 @@
 use std::env;
 
-use crate::db::edge::Edge;
 use axum::body::Body;
 use axum::extract::{Path, RawQuery};
 use axum::http::header;
 use axum::http::Response;
 use axum::response::IntoResponse;
-use axum::{extract::State, Json};
+use axum::extract::State;
 use reqwest::StatusCode;
-use serde::{Deserialize, Serialize};
-use sqlx::prelude::FromRow;
 
 use crate::VeloinfoState;
-
-#[derive(Debug, Serialize, Deserialize, FromRow)]
-pub struct CitySnow {
-    name: String,
-    snow: bool,
-}
-
-#[axum::debug_handler]
-pub async fn post_city_snow(
-    State(state): State<VeloinfoState>,
-    Json(payload): Json<CitySnow>,
-) -> impl IntoResponse {
-    let conn = &state.conn;
-    let city_name = payload.name.clone();
-    if payload.snow {
-        match sqlx::query(
-            r#"insert into city_snow (city_name)
-                select $1
-                where not exists (
-                    select 1 from city_snow where city_name = $1
-                )
-            "#,
-        )
-        .bind(&city_name)
-        .execute(conn)
-        .await
-        {
-            Ok(_) => (),
-            Err(e) => eprintln!("Error updating CitySnow: {}", e),
-        };
-    } else {
-        match sqlx::query(
-            r#"delete from city_snow where city_name = $1
-        "#,
-        )
-        .bind(&payload.name)
-        .execute(conn)
-        .await
-        {
-            Ok(_) => (),
-            Err(e) => eprintln!("Error updating CitySnow: {}", e),
-        };
-    }
-
-    // On nettoye les caches
-    let conn = conn.clone();
-    tokio::spawn(async move {
-        match Edge::get_edge_by_city(&city_name, &conn).await {
-            Ok(edge_ids) => {
-                let node_ids: Vec<i64> = edge_ids.into_iter().fold(Vec::new(), |mut acc, e| {
-                    acc.push(e.source);
-                    acc.push(e.target);
-                    acc
-                });
-                Edge::clear_nodes_cache(node_ids).await;
-            }
-            Err(e) => {
-                eprintln!("Error clearing edge cache for city {}: {}", city_name, e);
-            }
-        }
-    });
-    Json(payload)
-}
 
 pub async fn city_snow_mvt(
     State(state): State<VeloinfoState>,

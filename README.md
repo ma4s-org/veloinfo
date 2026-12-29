@@ -157,6 +157,29 @@ vue `snow_removal_status` : le mapping pourra être ajusté sans réimporter. Un
 clic sur un tronçon, une zone ou un feu ouvre un panneau avec l'emplacement,
 l'état et un lien vers la source.
 
+## Neige au sol
+
+La table `city_snow` est alimentée automatiquement pour toutes les villes.
+L'import est lancé au démarrage en production puis toutes les heures à la
+minute 20, et peut être lancé manuellement :
+
+```sh
+cargo run -- --fetch-snow-on-ground
+```
+
+L'import télécharge l'analyse de neige au sol **CaLDAS-NSRPS** du Service
+météorologique du Canada (grille HRDPS 2,5 km, publiée toutes les 3 heures)
+via le service WCS de GeoMet (`geo.weather.gc.ca`), sous forme d'un GeoTIFF
+float32 couvrant l'emprise des villes. Chaque ville est échantillonnée à son
+point représentatif (`ST_PointOnSurface` de la géométrie) : elle est
+considérée enneigée à partir de **1 cm** de neige au sol.
+
+En cas d'échec réseau ou de réponse invalide, l'état précédent est conservé.
+Si des villes changent d'état, le cache de routage est vidé.
+
+Données : Environnement et Changement climatique Canada (licence du
+gouvernement ouvert – Canada).
+
 
 # Statistiques d'usage
 
