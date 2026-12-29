@@ -186,6 +186,7 @@ Les travaux proviennent des sources municipales suivantes :
 | Ville de Saguenay | GeoJSON « Chantiers - 511 ». |
 | Ville de Repentigny | API Open511 `/api/events/`, événements actifs. |
 | Ville de Drummondville | ArcGIS `Travaux_2023/FeatureServer/1`, `EtatTravaux = 1`. |
+| Ville d'Ottawa | API JSON de la carte de circulation `traffic.ottawa.ca/map/service/events`, événements `CONSTRUCTION` actifs (données de la Ville d'Ottawa, licence de données ouvertes v2.0). |
 
 Les autres municipalités de l'île de Montréal (Baie-D'Urfé, Beaconsfield,
 Côte-Saint-Luc, Kirkland, Montréal-Est, Montréal-Ouest, Pointe-Claire,
@@ -295,7 +296,7 @@ autorisez l'application directement sur votre instance.
 | Donnée | Fréquence | Détail |
 | --- | --- | --- |
 | OpenStreetMap | Chaque nuit à **minuit (heure de Montréal)** | L'application redémarre et réimporte les extraits Geofabrik : reconstruction des tables `all_way`, `transportation`, `edge`, etc. Les corrections OSM sont visibles après cet import. |
-| Travaux routiers | Au démarrage, puis chaque nuit à **1 h (heure de Montréal)** | Les 16 sources sont rafraîchies et le cache des segments est rechargé. |
+| Travaux routiers | Au démarrage, puis chaque nuit à **1 h (heure de Montréal)** | Les 17 sources sont rafraîchies et le cache des segments est rechargé. |
 | Déneigement | Au démarrage, puis **toutes les heures à la minute 15** | Montréal et Québec sont rafraîchis séparément. |
 | Neige au sol | Au démarrage, puis **toutes les heures à la minute 20** | Analyse ECCC CaLDAS-NSRPS (grille 2,5 km) via GeoMet WCS, utilisée pour les villes et les détails ponctuels ; les villes qui changent d'état voient le cache de routage vidé. |
 | Signalements et commentaires | Immédiat | Un signalement actif modifie le coût des tronçons concernés dès que le cache est vidé ; un signalement désactivé n'a plus d'effet. |

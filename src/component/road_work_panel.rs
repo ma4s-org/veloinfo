@@ -48,6 +48,7 @@ fn source_name(source: &str) -> &'static str {
         "saguenay" => "Ville de Saguenay",
         "repentigny" => "Ville de Repentigny",
         "drummondville" => "Ville de Drummondville",
+        "ottawa" => "Ville d'Ottawa",
         _ => "Municipalité",
     }
 }

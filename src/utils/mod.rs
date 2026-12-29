@@ -13,6 +13,7 @@ pub mod levis;
 pub mod longueuil;
 pub mod mont_royal;
 pub mod mtl;
+pub mod ottawa;
 pub mod proxy;
 pub mod quebec;
 pub mod quebec_snow;

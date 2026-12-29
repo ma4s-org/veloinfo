@@ -39,6 +39,7 @@ planifiées ou à venir sont ignorées.
 | Saguenay | GeoJSON « Chantiers - 511 » | Tronçons en cours. |
 | Repentigny | API Open511 `/api/events/` | Événements actifs. |
 | Drummondville | ArcGIS `Travaux_2023/FeatureServer/1` | Tronçons avec `EtatTravaux = 1`. |
+| Ottawa | API JSON de la carte de circulation `traffic.ottawa.ca/map/service/events` | Événements `CONSTRUCTION` actifs (Ville d'Ottawa, LRT et MTO), géométries ponctuelles et linéaires déjà alignées. Données de la Ville d'Ottawa (licence de données ouvertes v2.0). |
 
 Les autres municipalités de l'île (Baie-D'Urfé, Beaconsfield, Côte-Saint-Luc,
 Kirkland, Montréal-Est, Montréal-Ouest, Pointe-Claire,
@@ -83,8 +84,8 @@ d'impact gardent `unknown` et restent affichées : on ne cache jamais un travail
 qu'on ne sait pas classer.
 
 L'information est déduite des champs d'impact de Montréal, Laval, Longueuil,
-Mont-Royal, Gatineau, Québec, Sherbrooke, Saguenay, Repentigny et Hampstead.
-Les autres sources restent en `unknown`.
+Mont-Royal, Gatineau, Québec, Sherbrooke, Saguenay, Repentigny, Hampstead et
+Ottawa. Les autres sources restent en `unknown`.
 
 En production, le service Martin doit démarrer avec le fichier
 `martin/config.yaml` (`--config /config.yaml`). Ce fichier active le cache des
@@ -110,7 +111,7 @@ consultable à `/ap/import-error/{id}`.
 L'import peut être lancé manuellement :
 
 ```sh
-cargo run -- --fetch-road-work [montreal|westmount|quebec|laval|levis|dorval|hampstead|montroyal|ddo|gatineau|sherbrooke|longueuil|trois-rivieres|saguenay|repentigny|drummondville]
+cargo run -- --fetch-road-work [montreal|westmount|quebec|laval|levis|dorval|hampstead|montroyal|ddo|gatineau|sherbrooke|longueuil|trois-rivieres|saguenay|repentigny|drummondville|ottawa]
 ```
 
 ## Déneigement (Montréal et Québec)

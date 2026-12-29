@@ -36,6 +36,7 @@ use crate::utils::levis;
 use crate::utils::longueuil;
 use crate::utils::mont_royal;
 use crate::utils::mtl;
+use crate::utils::ottawa;
 use crate::utils::quebec;
 use crate::utils::quebec_snow;
 use crate::utils::repentigny;
@@ -116,6 +117,7 @@ const ROAD_WORK_SOURCES: &[&str] = &[
     "saguenay",
     "repentigny",
     "drummondville",
+    "ottawa",
 ];
 
 /// Rafraîchit toutes les sources de travaux routiers puis recharge le cache
@@ -139,6 +141,7 @@ async fn fetch_all_road_works(conn: &PgPool) {
     saguenay::fetch_saguenay_data(conn).await;
     repentigny::fetch_repentigny_data(conn).await;
     drummondville::fetch_drummondville_data(conn).await;
+    ottawa::fetch_ottawa_data(conn).await;
 
     let failures = import_status::failures(ROAD_WORK_SOURCES);
     if !failures.is_empty() {
@@ -238,7 +241,7 @@ async fn main() {
 
     // Import ponctuel des travaux routiers, utile en développement où le
     // planificateur de production n'est pas actif :
-    //   cargo run -- --fetch-road-work [quebec|westmount|montreal|laval|levis|dorval|hampstead|montroyal|ddo|gatineau|sherbrooke|longueuil|trois-rivieres|saguenay|repentigny|drummondville]
+    //   cargo run -- --fetch-road-work [quebec|westmount|montreal|laval|levis|dorval|hampstead|montroyal|ddo|gatineau|sherbrooke|longueuil|trois-rivieres|saguenay|repentigny|drummondville|ottawa]
     // Sans argument de source, toutes les sources sont importées.
     if let Some(position) = env::args().position(|arg| arg == "--fetch-road-work") {
         match env::args().nth(position + 1).as_deref() {
@@ -258,6 +261,7 @@ async fn main() {
             Some("saguenay") => saguenay::fetch_saguenay_data(&conn).await,
             Some("repentigny") => repentigny::fetch_repentigny_data(&conn).await,
             Some("drummondville") => drummondville::fetch_drummondville_data(&conn).await,
+            Some("ottawa") => ottawa::fetch_ottawa_data(&conn).await,
             _ => {
                 import_status::reset();
                 mtl::fetch_montreal_data(&conn).await;
@@ -276,6 +280,7 @@ async fn main() {
                 saguenay::fetch_saguenay_data(&conn).await;
                 repentigny::fetch_repentigny_data(&conn).await;
                 drummondville::fetch_drummondville_data(&conn).await;
+                ottawa::fetch_ottawa_data(&conn).await;
 
                 let failures = import_status::failures(ROAD_WORK_SOURCES);
                 if !failures.is_empty() {
