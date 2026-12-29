@@ -188,7 +188,9 @@ CREATE MATERIALIZED VIEW import.name_query AS
     SELECT name, geom, tags, to_tsvector('simple', unaccent(coalesce(name, ''))) as tsvector FROM import.name;
 
 CREATE INDEX ON import.address_range USING GIN (tsvector);
+CREATE INDEX ON import.address_range USING GIST (geom);
 CREATE INDEX ON import.name_query USING GIN (tsvector);
+CREATE INDEX ON import.name_query USING GIST (geom);
 
 EOF
 
