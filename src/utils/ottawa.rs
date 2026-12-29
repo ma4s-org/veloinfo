@@ -98,10 +98,14 @@ fn current_interval(event: &Value, today: NaiveDate) -> Option<Option<(NaiveDate
 }
 
 fn is_supported_geometry(geometry: &Value) -> bool {
-    matches!(
-        geometry.get("type").and_then(Value::as_str),
-        Some("Point" | "LineString" | "MultiLineString")
-    )
+    geometry
+        .get("type")
+        .and_then(Value::as_str)
+        .is_some_and(|kind| {
+            ["point", "linestring", "multilinestring"]
+                .iter()
+                .any(|supported| kind.eq_ignore_ascii_case(supported))
+        })
 }
 
 /// Télécharge les travaux de construction actifs d'Ottawa et remplace les
@@ -294,6 +298,14 @@ mod tests {
         });
 
         assert_eq!(current_interval(&event, today), None);
+    }
+
+    #[test]
+    fn accepte_les_types_de_geometrie_sans_casse() {
+        assert!(is_supported_geometry(&json!({"type": "POINT"})));
+        assert!(is_supported_geometry(&json!({"type": "MULTILINESTRING"})));
+        assert!(is_supported_geometry(&json!({"type": "LineString"})));
+        assert!(!is_supported_geometry(&json!({"type": "POLYGON"})));
     }
 
     #[test]
