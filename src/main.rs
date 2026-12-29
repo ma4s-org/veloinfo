@@ -222,7 +222,7 @@ async fn main() {
         return;
     }
 
-    // Import ponctuel de la neige au sol (stations ECCC/SWOB + analyse CaLDAS) :
+    // Import ponctuel de la neige au sol (analyse ECCC CaLDAS) :
     //   cargo run -- --fetch-snow-on-ground
     if env::args().any(|arg| arg == "--fetch-snow-on-ground") {
         snow_on_ground::fetch_snow_on_ground_data(&conn).await;
@@ -359,8 +359,8 @@ async fn main() {
             .unwrap();
         sched_snow.start().await.unwrap();
 
-        // Neige au sol : observations des stations ECCC/SWOB et analyse
-        // CaLDAS, rafraîchies toutes les heures à la minute 20.
+        // Neige au sol : analyse CaLDAS (villes et détails ponctuels),
+        // rafraîchie toutes les heures à la minute 20.
         let sched_ground_snow = JobScheduler::new().await.unwrap();
         sched_ground_snow
             .add(

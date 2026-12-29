@@ -1,4 +1,4 @@
-use crate::db::snow_observation::{nearest_snow_observation, SnowObservation};
+use crate::db::snow_analysis::{snow_analysis_available, snow_at_point, SnowPoint};
 use crate::utils::snow_on_ground::MIN_SNOW_DEPTH_CM;
 use crate::{db::search_db, VeloinfoState};
 use axum::{
@@ -492,24 +492,24 @@ fn format_measurement_time(measured_at: DateTime<Utc>) -> String {
     )
 }
 
-fn snow_details(observation: &SnowObservation) -> Option<SnowPanelData> {
-    if !observation.depth_cm.is_finite() || observation.depth_cm < MIN_SNOW_DEPTH_CM {
+fn snow_details(snow: &SnowPoint) -> Option<SnowPanelData> {
+    if !snow.depth_cm.is_finite() || snow.depth_cm < MIN_SNOW_DEPTH_CM {
         return None;
     }
 
-    let source = match observation.source.as_str() {
-        "eccc-swob" => format!(
-            "Environnement et Changement climatique Canada — station {}",
-            observation.station_name
-        ),
-        other => format!("{} — {}", other, observation.station_name),
+    let source = match snow.source.as_str() {
+        "eccc-caldas" => {
+            "Environnement et Changement climatique Canada — analyse CaLDAS-NSRPS (maille 2,5 km)"
+                .to_string()
+        }
+        other => other.to_string(),
     };
 
     Some(SnowPanelData {
-        quantity: format_depth_cm(observation.depth_cm),
-        measured_at: format_measurement_time(observation.measured_at),
+        quantity: format_depth_cm(snow.depth_cm),
+        measured_at: format_measurement_time(snow.measured_at),
         source,
-        distance: format_distance(observation.distance_m),
+        distance: format_distance(snow.distance_m),
     })
 }
 
@@ -529,14 +529,14 @@ pub async fn point_panel_lng_lat(
         None => (String::new(), None, Vec::new()),
     };
 
-    let mut observation = nearest_snow_observation(&state.conn, lng, lat).await;
-    if observation.is_none() {
-        // En développement, l'import automatique n'est pas lancé et la table
-        // peut être vide : on récupère les observations à la première demande.
-        crate::utils::snow_on_ground::fetch_swob_station_observations(&state.conn).await;
-        observation = nearest_snow_observation(&state.conn, lng, lat).await;
+    let mut snow_point = snow_at_point(&state.conn, lng, lat).await;
+    if snow_point.is_none() && !snow_analysis_available(&state.conn).await {
+        // En développement, l'import automatique n'est pas lancé et la grille
+        // peut être absente : on récupère l'analyse CaLDAS à la première demande.
+        crate::utils::snow_on_ground::fetch_snow_on_ground_data(&state.conn).await;
+        snow_point = snow_at_point(&state.conn, lng, lat).await;
     }
-    let snow = observation.as_ref().and_then(snow_details);
+    let snow = snow_point.as_ref().and_then(snow_details);
 
     Json(json!({
         "name": name,
@@ -638,18 +638,17 @@ mod tests {
         let measured_at = DateTime::parse_from_rfc3339("2026-12-29T13:48:00Z")
             .unwrap()
             .with_timezone(&Utc);
-        let observation = SnowObservation {
-            source: "eccc-swob".to_string(),
-            station_name: "MCTAVISH".to_string(),
+        let snow_point = SnowPoint {
+            source: "eccc-caldas".to_string(),
             depth_cm: 18.0,
             measured_at,
             distance_m: 5200.0,
         };
-        let snow = snow_details(&observation).unwrap();
+        let snow = snow_details(&snow_point).unwrap();
 
         assert_eq!(snow.quantity, "18 cm");
         assert_eq!(snow.measured_at, "29 décembre 2026 à 08:48");
-        assert!(snow.source.contains("MCTAVISH"));
+        assert!(snow.source.contains("CaLDAS-NSRPS"));
         assert_eq!(snow.distance, "5,2 km");
     }
 
@@ -658,19 +657,18 @@ mod tests {
         let measured_at = DateTime::parse_from_rfc3339("2026-12-29T13:48:00Z")
             .unwrap()
             .with_timezone(&Utc);
-        let mut observation = SnowObservation {
-            source: "eccc-swob".to_string(),
-            station_name: "MCTAVISH".to_string(),
+        let mut snow_point = SnowPoint {
+            source: "eccc-caldas".to_string(),
             depth_cm: 0.0,
             measured_at,
             distance_m: 5200.0,
         };
-        assert!(snow_details(&observation).is_none());
+        assert!(snow_details(&snow_point).is_none());
 
-        observation.depth_cm = 0.5;
-        assert!(snow_details(&observation).is_none());
+        snow_point.depth_cm = 0.5;
+        assert!(snow_details(&snow_point).is_none());
 
-        observation.depth_cm = 1.0;
-        assert!(snow_details(&observation).is_some());
+        snow_point.depth_cm = 1.0;
+        assert!(snow_details(&snow_point).is_some());
     }
 }

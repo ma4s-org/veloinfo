@@ -201,7 +201,7 @@ class PointPanel extends HTMLElement {
                     <div style="display: flex; flex-direction: column; gap: 0.125rem; margin-top: 0.25rem; font-size: small; line-height: 1.25;">
                         <div><span style="color: var(--vi-text-muted, #6b7280);">Mesure :</span> ${escapeHtml(snow.measured_at)}</div>
                         <div><span style="color: var(--vi-text-muted, #6b7280);">Source :</span> ${escapeHtml(snow.source)}</div>
-                        <div><span style="color: var(--vi-text-muted, #6b7280);">Distance de la source :</span> ${escapeHtml(snow.distance)}</div>
+                        <div><span style="color: var(--vi-text-muted, #6b7280);">Distance de la maille :</span> ${escapeHtml(snow.distance)}</div>
                     </div>
                 `;
             } else {

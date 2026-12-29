@@ -65,8 +65,8 @@ Les données proviennent des tags OSM importés dans `name` par `import.lua` et
 exposés par la vue `name_query`.
 
 Le panneau affiche aussi, pour le point cliqué (même sans point OSM nommé), la
-neige au sol observée par la station météo ECCC/SWOB la plus proche : quantité,
-moment de la mesure, source (station) et distance à la source.
+neige au sol issue de l'analyse ECCC CaLDAS-NSRPS : quantité, moment de
+l'analyse, source et distance au centre de la maille 2,5 km.
 
 ## Impact sur les trajets à vélo
 
@@ -178,13 +178,12 @@ float32 couvrant l'emprise des villes. Chaque ville est échantillonnée à son
 point représentatif (`ST_PointOnSurface` de la géométrie) : elle est
 considérée enneigée à partir de **1 cm** de neige au sol.
 
-Le même import récupère aussi les observations ponctuelles des stations
-météorologiques **ECCC/SWOB** (`api.weather.gc.ca`, collection `swob-realtime`)
-pour le Québec élargi. Chaque station conserve sa dernière mesure valide de
-profondeur de neige (`snw_dpth`), sa position et son horodatage dans la table
-`snow_observation` (observations de plus de 7 jours supprimées). Le panneau
-d'un point cliqué sur la carte affiche la quantité, le moment de la mesure, la
-station source et sa distance.
+La même grille est conservée dans la table `snow_analysis_grid` avec
+l'horodatage de l'analyse (récupéré dans le nom du fichier GeoMet). Le panneau
+d'un point cliqué sur la carte échantillonne cette grille à la position du
+point et affiche la quantité, le moment de l'analyse, la source et la distance
+au centre de la maille 2,5 km : la ville et le point utilisent donc la même
+source ECCC/CaLDAS.
 
 En cas d'échec réseau ou de réponse invalide, l'état précédent est conservé.
 Si des villes changent d'état, le cache de routage est vidé.

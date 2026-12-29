@@ -203,8 +203,7 @@ géométrie exploitable pour l'instant.
 
 | Source | Données |
 | --- | --- |
-| Environnement et Changement climatique Canada, CaLDAS-NSRPS 2,5 km via [GeoMet](https://geo.weather.gc.ca/geomet) (licence du gouvernement ouvert – Canada) | Analyse de profondeur de neige au sol `CaLDAS-NSRPS_2.5km_SnowDepth` (m), grille HRDPS 2,5 km mise à jour toutes les 3 heures, échantillonnée au point représentatif de chaque ville. |
-| Environnement et Changement climatique Canada, observations de surface SWOB via [api.weather.gc.ca](https://api.weather.gc.ca/collections/swob-realtime) (licence du gouvernement ouvert – Canada) | Observations ponctuelles de profondeur de neige (`snw_dpth`, en cm) des stations météo. Pour un point cliqué sur la carte, le panneau affiche la quantité, le moment de la mesure, la station source et la distance à la station. |
+| Environnement et Changement climatique Canada, CaLDAS-NSRPS 2,5 km via [GeoMet](https://geo.weather.gc.ca/geomet) (licence du gouvernement ouvert – Canada) | Analyse de profondeur de neige au sol `CaLDAS-NSRPS_2.5km_SnowDepth` (m), grille HRDPS 2,5 km mise à jour toutes les 3 heures, échantillonnée au point représentatif de chaque ville. La même grille est conservée pour le point cliqué sur la carte : le panneau affiche la quantité, le moment de l'analyse, la source et la distance au centre de la maille 2,5 km. |
 
 ## Travaux routiers
 
@@ -298,7 +297,7 @@ autorisez l'application directement sur votre instance.
 | OpenStreetMap | Chaque nuit à **minuit (heure de Montréal)** | L'application redémarre et réimporte les extraits Geofabrik : reconstruction des tables `all_way`, `transportation`, `edge`, etc. Les corrections OSM sont visibles après cet import. |
 | Travaux routiers | Au démarrage, puis chaque nuit à **1 h (heure de Montréal)** | Les 16 sources sont rafraîchies et le cache des segments est rechargé. |
 | Déneigement | Au démarrage, puis **toutes les heures à la minute 15** | Montréal et Québec sont rafraîchis séparément. |
-| Neige au sol | Au démarrage, puis **toutes les heures à la minute 20** | Analyse ECCC CaLDAS-NSRPS (grille 2,5 km) via GeoMet WCS et observations des stations ECCC/SWOB ; les villes qui changent d'état voient le cache de routage vidé. |
+| Neige au sol | Au démarrage, puis **toutes les heures à la minute 20** | Analyse ECCC CaLDAS-NSRPS (grille 2,5 km) via GeoMet WCS, utilisée pour les villes et les détails ponctuels ; les villes qui changent d'état voient le cache de routage vidé. |
 | Signalements et commentaires | Immédiat | Un signalement actif modifie le coût des tronçons concernés dès que le cache est vidé ; un signalement désactivé n'a plus d'effet. |
 
 
