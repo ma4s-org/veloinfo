@@ -2339,6 +2339,7 @@ class ViUsage extends HTMLElement {
         },
       });
       this.routePreviewReady = true;
+      map.resize();
       this.drawRoutePreview();
     });
   }
@@ -2381,9 +2382,20 @@ class ViUsage extends HTMLElement {
     }
 
     source.setData(this.routePreviewFeatures());
+    // La carte d'aperçu est créée dans une carte flottante qui vient d'être
+    // affichée : on resynchronise sa taille avant de calculer le cadrage, sinon
+    // MapLibre peut calculer la caméra avec les dimensions précédentes (ou
+    // 0×0) et couper une partie de l'itinéraire.
+    map.resize();
     const bounds = new maplibregl.LngLatBounds(coordinates[0], coordinates[0]);
     coordinates.forEach((coordinate) => bounds.extend(coordinate));
-    map.fitBounds(bounds, { padding: 26, maxZoom: 14, duration: 0 });
+    const camera = map.cameraForBounds(bounds, {
+      padding: { top: 30, bottom: 30, left: 30, right: 30 },
+      maxZoom: 14,
+    });
+    if (camera) {
+      map.jumpTo(camera);
+    }
   }
 
   async loadRoutePreview(route) {
