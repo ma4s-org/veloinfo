@@ -1,4 +1,6 @@
+use chrono::{DateTime, Duration as ChronoDuration, SecondsFormat, Utc};
 use reqwest::Client;
+use serde::Deserialize;
 use sqlx::{FromRow, PgPool};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -11,17 +13,395 @@ use crate::db::edge::Edge;
 const WCS_URL: &str = "https://geo.weather.gc.ca/geomet";
 const CALDAS_COVERAGE: &str = "CaLDAS-NSRPS_2.5km_SnowDepth";
 
+// Observations ponctuelles des stations météorologiques ECCC (SWOB). On
+// importe le Québec élargi pour couvrir les points affichés sur la carte.
+const SWOB_API_URL: &str = "https://api.weather.gc.ca/collections/swob-realtime/items";
+const SWOB_BBOX: &str = "-80.0,44.0,-57.0,63.0";
+const SWOB_PROPERTIES: &str =
+    "date_tm-value,stn_nam-value,tc_id-value,snw_dpth,snw_dpth-uom,snw_dpth-qa";
+const SWOB_WINDOW_MINUTES: i64 = 60;
+const SWOB_PAGE_SIZE: usize = 10_000;
+const SWOB_MAX_PAGES: usize = 10;
+const SWOB_SOURCE: &str = "eccc-swob";
+
 const BBOX_MARGIN_DEG: f64 = 0.05;
 
 // Seuil : moins de 1 cm de neige n'est pas considéré comme de la neige au
 // sol.
-const MIN_SNOW_DEPTH_CM: f64 = 1.0;
+pub const MIN_SNOW_DEPTH_CM: f64 = 1.0;
 
 #[derive(Debug, Clone, PartialEq, FromRow)]
 struct CityPoint {
     name: String,
     lon: f64,
     lat: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct StationObservation {
+    station_id: String,
+    station_name: String,
+    lon: f64,
+    lat: f64,
+    depth_cm: f64,
+    measured_at: DateTime<Utc>,
+    qa: Option<i32>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SwobResponse {
+    #[serde(default)]
+    features: Vec<SwobFeature>,
+    #[serde(rename = "numberMatched", default)]
+    number_matched: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SwobFeature {
+    #[serde(default)]
+    geometry: Option<SwobGeometry>,
+    #[serde(default)]
+    properties: SwobProperties,
+}
+
+#[derive(Debug, Deserialize)]
+struct SwobGeometry {
+    #[serde(default)]
+    coordinates: Vec<f64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct SwobProperties {
+    #[serde(rename = "date_tm-value", default)]
+    date_tm: Option<String>,
+    #[serde(rename = "stn_nam-value", default)]
+    station_name: Option<String>,
+    #[serde(rename = "tc_id-value", default)]
+    station_id: Option<String>,
+    #[serde(rename = "snw_dpth", default)]
+    snow_depth: Option<f64>,
+    #[serde(rename = "snw_dpth-uom", default)]
+    snow_depth_uom: Option<String>,
+    #[serde(rename = "snw_dpth-qa", default)]
+    snow_depth_qa: Option<i32>,
+}
+
+fn snow_depth_to_cm(raw: f64, uom: Option<&str>) -> Option<f64> {
+    if !raw.is_finite() {
+        return None;
+    }
+    let factor = match uom.map(str::trim).map(str::to_lowercase).as_deref() {
+        None | Some("cm") => 1.0,
+        Some("mm") => 0.1,
+        Some("m") => 100.0,
+        Some(_) => return None,
+    };
+    let depth_cm = raw * factor;
+    // Les valeurs négatives (souvent -1) signalent une mesure absente.
+    (depth_cm >= 0.0).then_some(depth_cm)
+}
+
+fn parse_swob_features(features: &[SwobFeature]) -> Vec<StationObservation> {
+    let mut latest: HashMap<String, StationObservation> = HashMap::new();
+
+    for feature in features {
+        let properties = &feature.properties;
+        let Some(raw_date) = properties.date_tm.as_deref() else {
+            continue;
+        };
+        let Ok(measured_at) = DateTime::parse_from_rfc3339(raw_date) else {
+            continue;
+        };
+        let measured_at = measured_at.with_timezone(&Utc);
+
+        let Some(station_name) = properties
+            .station_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+        else {
+            continue;
+        };
+
+        let Some(depth_cm) =
+            properties
+                .snow_depth
+                .and_then(|depth| snow_depth_to_cm(depth, properties.snow_depth_uom.as_deref()))
+        else {
+            continue;
+        };
+
+        let Some(geometry) = feature.geometry.as_ref() else {
+            continue;
+        };
+        let (Some(lon), Some(lat)) = (
+            geometry.coordinates.first().copied(),
+            geometry.coordinates.get(1).copied(),
+        ) else {
+            continue;
+        };
+        if !lon.is_finite() || !lat.is_finite() || !(-180.0..=180.0).contains(&lon) || !(-90.0..=90.0).contains(&lat) {
+            continue;
+        }
+
+        let station_id = properties
+            .station_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .unwrap_or(station_name)
+            .to_string();
+        let observation = StationObservation {
+            station_id: station_id.clone(),
+            station_name: station_name.to_string(),
+            lon,
+            lat,
+            depth_cm,
+            measured_at,
+            qa: properties.snow_depth_qa,
+        };
+
+        let replace = latest
+            .get(&station_id)
+            .map(|previous| {
+                observation.measured_at > previous.measured_at
+                    || (observation.measured_at == previous.measured_at
+                        && observation.qa.unwrap_or(-1) > previous.qa.unwrap_or(-1))
+            })
+            .unwrap_or(true);
+        if replace {
+            latest.insert(station_id, observation);
+        }
+    }
+
+    latest.into_values().collect()
+}
+
+async fn fetch_swob_page(
+    client: &Client,
+    start: DateTime<Utc>,
+    offset: usize,
+) -> Result<SwobResponse, String> {
+    let mut url = reqwest::Url::parse(SWOB_API_URL).map_err(|error| format!("URL SWOB : {error}"))?;
+    {
+        let mut query = url.query_pairs_mut();
+        query.append_pair("f", "json");
+        query.append_pair("bbox", SWOB_BBOX);
+        query.append_pair(
+            "datetime",
+            &format!(
+                "{}/..",
+                start.to_rfc3339_opts(SecondsFormat::Secs, true)
+            ),
+        );
+        query.append_pair("limit", &SWOB_PAGE_SIZE.to_string());
+        query.append_pair("offset", &offset.to_string());
+        query.append_pair("properties", SWOB_PROPERTIES);
+    }
+
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|error| format!("requête SWOB : {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("statut HTTP SWOB : {}", response.status()));
+    }
+    response
+        .json::<SwobResponse>()
+        .await
+        .map_err(|error| format!("lecture réponse SWOB : {error}"))
+}
+
+async fn update_snow_observations(
+    conn: &PgPool,
+    observations: &[StationObservation],
+) -> Result<u64, sqlx::Error> {
+    let sources: Vec<&str> = vec![SWOB_SOURCE; observations.len()];
+    let station_ids: Vec<&str> = observations
+        .iter()
+        .map(|observation| observation.station_id.as_str())
+        .collect();
+    let station_names: Vec<&str> = observations
+        .iter()
+        .map(|observation| observation.station_name.as_str())
+        .collect();
+    let lons: Vec<f64> = observations.iter().map(|observation| observation.lon).collect();
+    let lats: Vec<f64> = observations.iter().map(|observation| observation.lat).collect();
+    let depths: Vec<f64> = observations
+        .iter()
+        .map(|observation| observation.depth_cm)
+        .collect();
+    let measured_ats: Vec<DateTime<Utc>> = observations
+        .iter()
+        .map(|observation| observation.measured_at)
+        .collect();
+    let qas: Vec<Option<i32>> = observations.iter().map(|observation| observation.qa).collect();
+
+    let updated: (i64,) = sqlx::query_as(
+        r#"
+        WITH input(source, station_id, station_name, lon, lat, depth_cm, measured_at, qa) AS (
+            SELECT * FROM unnest(
+                $1::text[],
+                $2::text[],
+                $3::text[],
+                $4::float8[],
+                $5::float8[],
+                $6::float8[],
+                $7::timestamptz[],
+                $8::int[]
+            )
+        ),
+        upserted AS (
+            INSERT INTO snow_observation (
+                source,
+                station_id,
+                station_name,
+                geom,
+                depth_cm,
+                measured_at,
+                qa,
+                imported_at
+            )
+            SELECT
+                source,
+                station_id,
+                station_name,
+                ST_SetSRID(ST_MakePoint(lon, lat), 4326),
+                depth_cm,
+                measured_at,
+                qa,
+                now()
+            FROM input
+            ON CONFLICT (source, station_id) DO UPDATE SET
+                station_name = EXCLUDED.station_name,
+                geom = EXCLUDED.geom,
+                depth_cm = EXCLUDED.depth_cm,
+                measured_at = EXCLUDED.measured_at,
+                qa = EXCLUDED.qa,
+                imported_at = now()
+            WHERE EXCLUDED.measured_at >= snow_observation.measured_at
+            RETURNING station_id
+        )
+        SELECT COUNT(*) FROM upserted
+        "#,
+    )
+    .bind(&sources)
+    .bind(&station_ids)
+    .bind(&station_names)
+    .bind(&lons)
+    .bind(&lats)
+    .bind(&depths)
+    .bind(&measured_ats)
+    .bind(&qas)
+    .fetch_one(conn)
+    .await?;
+
+    Ok(updated.0.max(0) as u64)
+}
+
+/// Récupère les dernières observations des stations ECCC/SWOB et les met à
+/// jour dans `snow_observation`. Appelée par l'import horaire, et à la demande
+/// par le panneau d'un point si la table est encore vide (notamment en dev).
+pub async fn fetch_swob_station_observations(conn: &PgPool) {
+    let client = match Client::builder()
+        .timeout(Duration::from_secs(90))
+        .user_agent("veloinfo (+https://veloinfo.quebec)")
+        .build()
+    {
+        Ok(client) => client,
+        Err(error) => {
+            eprintln!(
+                "Neige au sol (stations) : impossible de créer le client HTTP : {}",
+                error
+            );
+            return;
+        }
+    };
+
+    let start = Utc::now() - ChronoDuration::minutes(SWOB_WINDOW_MINUTES);
+    let mut latest: HashMap<String, StationObservation> = HashMap::new();
+    let mut offset = 0usize;
+    let mut fetched = 0usize;
+    let mut pages = 0usize;
+
+    loop {
+        let response = match fetch_swob_page(&client, start, offset).await {
+            Ok(response) => response,
+            Err(error) => {
+                eprintln!(
+                    "Neige au sol (stations) : observations ECCC/SWOB indisponibles : {}",
+                    error
+                );
+                return;
+            }
+        };
+        pages += 1;
+        let returned = response.features.len();
+        fetched += returned;
+
+        for observation in parse_swob_features(&response.features) {
+            let replace = latest
+                .get(&observation.station_id)
+                .map(|previous| {
+                    observation.measured_at > previous.measured_at
+                        || (observation.measured_at == previous.measured_at
+                            && observation.qa.unwrap_or(-1) > previous.qa.unwrap_or(-1))
+                })
+                .unwrap_or(true);
+            if replace {
+                latest.insert(observation.station_id.clone(), observation);
+            }
+        }
+
+        if returned < SWOB_PAGE_SIZE {
+            break;
+        }
+        if let Some(matched) = response.number_matched {
+            if fetched >= matched {
+                break;
+            }
+        }
+        if pages >= SWOB_MAX_PAGES {
+            break;
+        }
+        offset += SWOB_PAGE_SIZE;
+    }
+
+    let mut observations: Vec<StationObservation> = latest.into_values().collect();
+    observations.sort_by(|left, right| left.station_id.cmp(&right.station_id));
+
+    if observations.is_empty() {
+        eprintln!("Neige au sol (stations) : aucune observation exploitable");
+        return;
+    }
+
+    match update_snow_observations(conn, &observations).await {
+        Ok(updated) => {
+            if let Err(error) = sqlx::query(
+                "DELETE FROM snow_observation WHERE measured_at < now() - interval '7 days'",
+            )
+            .execute(conn)
+            .await
+            {
+                eprintln!(
+                    "Neige au sol (stations) : erreur de nettoyage des anciennes observations : {}",
+                    error
+                );
+            }
+            println!(
+                "Neige au sol (stations) : {} observations ECCC/SWOB importées ({} lignes lues, {} page(s), {} mises à jour)",
+                observations.len(),
+                fetched,
+                pages,
+                updated
+            );
+        }
+        Err(error) => eprintln!(
+            "Neige au sol (stations) : erreur de mise à jour : {}",
+            error
+        ),
+    }
 }
 
 #[derive(Debug)]
@@ -367,12 +747,16 @@ async fn update_city_snow(
     .await
 }
 
-/// Importe la neige au sol pour toutes les villes depuis l'analyse ECCC
-/// CaLDAS-NSRPS (grille 2,5 km) publiée par GeoMet.
+/// Importe les observations ponctuelles des stations ECCC/SWOB (pour les
+/// détails affichés au clic sur un point) puis la neige au sol pour toutes les
+/// villes depuis l'analyse ECCC CaLDAS-NSRPS (grille 2,5 km) publiée par
+/// GeoMet.
 ///
 /// En cas d'échec réseau ou de réponse invalide, l'état précédent est
 /// conservé. Si des villes changent d'état, le cache de routage est vidé.
 pub async fn fetch_snow_on_ground_data(conn: &PgPool) {
+    fetch_swob_station_observations(conn).await;
+
     let client = match Client::builder()
         .timeout(Duration::from_secs(120))
         .user_agent("veloinfo (+https://veloinfo.quebec)")
@@ -552,5 +936,62 @@ mod tests {
         assert!(depth_is_snow(1.0));
         assert!(depth_is_snow(12.0));
         assert!(!depth_is_snow(-1.0));
+    }
+
+    #[test]
+    fn convertit_les_unites_de_neige() {
+        assert_eq!(snow_depth_to_cm(12.0, Some("cm")), Some(12.0));
+        assert_eq!(snow_depth_to_cm(12.0, None), Some(12.0));
+        assert_eq!(snow_depth_to_cm(120.0, Some("mm")), Some(12.0));
+        assert_eq!(snow_depth_to_cm(0.12, Some("m")), Some(12.0));
+        assert_eq!(snow_depth_to_cm(-1.0, Some("cm")), None);
+        assert_eq!(snow_depth_to_cm(12.0, Some("pouces")), None);
+    }
+
+    #[test]
+    fn garde_la_plus_recente_observation_par_station() {
+        let features: Vec<SwobFeature> = serde_json::from_value(serde_json::json!([
+            {
+                "geometry": {"coordinates": [-73.579185, 45.504926, 72.583]},
+                "properties": {
+                    "date_tm-value": "2026-12-29T13:45:00.000Z",
+                    "stn_nam-value": "MCTAVISH",
+                    "tc_id-value": "WTA",
+                    "snw_dpth": 17,
+                    "snw_dpth-uom": "cm",
+                    "snw_dpth-qa": 100
+                }
+            },
+            {
+                "geometry": {"coordinates": [-73.579185, 45.504926, 72.583]},
+                "properties": {
+                    "date_tm-value": "2026-12-29T13:48:00.000Z",
+                    "stn_nam-value": "MCTAVISH",
+                    "tc_id-value": "WTA",
+                    "snw_dpth": 18,
+                    "snw_dpth-uom": "cm",
+                    "snw_dpth-qa": 100
+                }
+            },
+            {
+                "geometry": {"coordinates": [-73.6782, 45.166722]},
+                "properties": {
+                    "date_tm-value": "2026-12-29T13:48:00.000Z",
+                    "stn_nam-value": "STE-CLOTILDE",
+                    "tc_id-value": "WIT",
+                    "snw_dpth": -1,
+                    "snw_dpth-uom": "cm",
+                    "snw_dpth-qa": 0
+                }
+            }
+        ]))
+        .unwrap();
+        let observations = parse_swob_features(&features);
+
+        assert_eq!(observations.len(), 1);
+        assert_eq!(observations[0].station_id, "WTA");
+        assert_eq!(observations[0].depth_cm, 18.0);
+        assert_eq!(observations[0].lon, -73.579185);
+        assert_eq!(observations[0].lat, 45.504926);
     }
 }

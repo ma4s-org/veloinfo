@@ -1,8 +1,12 @@
+use crate::db::snow_observation::{nearest_snow_observation, SnowObservation};
+use crate::utils::snow_on_ground::MIN_SNOW_DEPTH_CM;
 use crate::{db::search_db, VeloinfoState};
 use axum::{
     extract::{Path, State},
     Json,
 };
+use chrono::{DateTime, Datelike, Locale, Utc};
+use chrono_tz::America::Montreal;
 use geojson::JsonValue;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -14,6 +18,15 @@ struct PointDetail {
     value: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     url: Option<String>,
+}
+
+/// Informations de neige au sol affichées dans un bloc distinct du panneau.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+struct SnowPanelData {
+    quantity: String,
+    measured_at: String,
+    source: String,
+    distance: String,
 }
 
 fn tag<'a>(tags: &'a Value, keys: &[&str]) -> Option<&'a str> {
@@ -447,28 +460,89 @@ fn point_panel_data(name: String, tags: Option<Value>) -> (String, Option<String
     (name, category_for(&tags), details_for(&tags))
 }
 
+fn format_depth_cm(depth_cm: f64) -> String {
+    let rounded = (depth_cm * 10.0).round() / 10.0;
+    if (rounded.fract()).abs() < 0.05 {
+        format!("{rounded:.0} cm")
+    } else {
+        format!("{rounded:.1} cm").replace('.', ",")
+    }
+}
+
+fn format_distance(meters: f64) -> String {
+    if meters < 1000.0 {
+        format!("{meters:.0} m")
+    } else {
+        let km = meters / 1000.0;
+        if km < 10.0 {
+            format!("{km:.1} km").replace('.', ",")
+        } else {
+            format!("{km:.0} km")
+        }
+    }
+}
+
+fn format_measurement_time(measured_at: DateTime<Utc>) -> String {
+    let local = measured_at.with_timezone(&Montreal);
+    format!(
+        "{} {} à {}",
+        local.day(),
+        local.format_localized("%B %Y", Locale::fr_CA),
+        local.format("%H:%M")
+    )
+}
+
+fn snow_details(observation: &SnowObservation) -> Option<SnowPanelData> {
+    if !observation.depth_cm.is_finite() || observation.depth_cm < MIN_SNOW_DEPTH_CM {
+        return None;
+    }
+
+    let source = match observation.source.as_str() {
+        "eccc-swob" => format!(
+            "Environnement et Changement climatique Canada — station {}",
+            observation.station_name
+        ),
+        other => format!("{} — {}", other, observation.station_name),
+    };
+
+    Some(SnowPanelData {
+        quantity: format_depth_cm(observation.depth_cm),
+        measured_at: format_measurement_time(observation.measured_at),
+        source,
+        distance: format_distance(observation.distance_m),
+    })
+}
+
 pub async fn point_panel_lng_lat(
     Path((lng, lat)): Path<(f64, f64)>,
     state: State<VeloinfoState>,
 ) -> Json<JsonValue> {
-    let Some(point) = search_db::get_point_info(&lng, &lat, &state.conn).await else {
-        return Json(json!({
-            "name": "",
-            "category": null,
-            "details": []
-        }));
+    let point = search_db::get_point_info(&lng, &lat, &state.conn).await;
+    let (name, category, details) = match point {
+        Some(point) => {
+            let tags = point
+                .tags
+                .as_deref()
+                .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+            point_panel_data(point.name, tags)
+        }
+        None => (String::new(), None, Vec::new()),
     };
 
-    let tags = point
-        .tags
-        .as_deref()
-        .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
-    let (name, category, details) = point_panel_data(point.name, tags);
+    let mut observation = nearest_snow_observation(&state.conn, lng, lat).await;
+    if observation.is_none() {
+        // En développement, l'import automatique n'est pas lancé et la table
+        // peut être vide : on récupère les observations à la première demande.
+        crate::utils::snow_on_ground::fetch_swob_station_observations(&state.conn).await;
+        observation = nearest_snow_observation(&state.conn, lng, lat).await;
+    }
+    let snow = observation.as_ref().and_then(snow_details);
 
     Json(json!({
         "name": name,
         "category": category,
-        "details": details
+        "details": details,
+        "snow": snow
     }))
 }
 
@@ -547,5 +621,56 @@ mod tests {
         assert_eq!(details.len(), 1);
         assert_eq!(details[0].label, "Type de stationnement");
         assert_eq!(details[0].value, "Supports");
+    }
+
+    #[test]
+    fn formate_la_neige_et_la_distance() {
+        assert_eq!(format_depth_cm(0.0), "0 cm");
+        assert_eq!(format_depth_cm(12.0), "12 cm");
+        assert_eq!(format_depth_cm(2.5), "2,5 cm");
+        assert_eq!(format_distance(450.0), "450 m");
+        assert_eq!(format_distance(5200.0), "5,2 km");
+        assert_eq!(format_distance(12000.0), "12 km");
+    }
+
+    #[test]
+    fn detaille_la_neige_au_sol_d_un_point() {
+        let measured_at = DateTime::parse_from_rfc3339("2026-12-29T13:48:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let observation = SnowObservation {
+            source: "eccc-swob".to_string(),
+            station_name: "MCTAVISH".to_string(),
+            depth_cm: 18.0,
+            measured_at,
+            distance_m: 5200.0,
+        };
+        let snow = snow_details(&observation).unwrap();
+
+        assert_eq!(snow.quantity, "18 cm");
+        assert_eq!(snow.measured_at, "29 décembre 2026 à 08:48");
+        assert!(snow.source.contains("MCTAVISH"));
+        assert_eq!(snow.distance, "5,2 km");
+    }
+
+    #[test]
+    fn n_affiche_pas_de_neige_quand_il_n_y_en_a_pas() {
+        let measured_at = DateTime::parse_from_rfc3339("2026-12-29T13:48:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let mut observation = SnowObservation {
+            source: "eccc-swob".to_string(),
+            station_name: "MCTAVISH".to_string(),
+            depth_cm: 0.0,
+            measured_at,
+            distance_m: 5200.0,
+        };
+        assert!(snow_details(&observation).is_none());
+
+        observation.depth_cm = 0.5;
+        assert!(snow_details(&observation).is_none());
+
+        observation.depth_cm = 1.0;
+        assert!(snow_details(&observation).is_some());
     }
 }

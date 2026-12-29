@@ -45,6 +45,7 @@ class PointPanel extends HTMLElement {
                     <div id="point_category" style="display: none; font-size: small; line-height: 1.25; color: var(--vi-text-muted, #6b7280);"></div>
                 </div>
                 <div id="point_details" style="display: flex; flex-direction: column; gap: 0.125rem; padding: 0 0.75rem;"></div>
+                <div id="snow_details" style="display: none; margin: 0.5rem 0.75rem 0; padding: 0.5rem 0.6rem; border: 1px solid var(--vi-border, #e5e7eb); border-radius: 0.5rem; background: var(--vi-surface-alt, rgba(148, 163, 184, 0.1));"></div>
                 <div id="road_work_slot"></div>
 
                 <div style="display: flex; flex-direction: row; justify-content: center; margin-top: 0.5rem;">
@@ -185,6 +186,28 @@ class PointPanel extends HTMLElement {
                     : value;
                 return html`<div style="display: flex; align-items: baseline; gap: 0.35rem; font-size: small; line-height: 1.25;"><span style="flex-shrink: 0;">${escapeHtml(detail.icon || "")}</span><div style="min-width: 0;"><span style="color: var(--vi-text-muted, #6b7280);">${escapeHtml(detail.label)} :</span> <span style="white-space: pre-line;">${renderedValue}</span></div></div>`;
             }).join("");
+        }
+
+        const snowElement = this.querySelector("#snow_details");
+        if (snowElement) {
+            const snow = data.snow;
+            if (snow && snow.quantity) {
+                snowElement.style.display = "block";
+                snowElement.innerHTML = html`
+                    <div style="display: flex; align-items: center; gap: 0.35rem; font-size: small; font-weight: bold; line-height: 1.25;">
+                        <span style="flex-shrink: 0;">❄️</span>
+                        <span>Neige au sol : ${escapeHtml(snow.quantity)}</span>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 0.125rem; margin-top: 0.25rem; font-size: small; line-height: 1.25;">
+                        <div><span style="color: var(--vi-text-muted, #6b7280);">Mesure :</span> ${escapeHtml(snow.measured_at)}</div>
+                        <div><span style="color: var(--vi-text-muted, #6b7280);">Source :</span> ${escapeHtml(snow.source)}</div>
+                        <div><span style="color: var(--vi-text-muted, #6b7280);">Distance de la source :</span> ${escapeHtml(snow.distance)}</div>
+                    </div>
+                `;
+            } else {
+                snowElement.style.display = "none";
+                snowElement.innerHTML = "";
+            }
         }
     }
 }
