@@ -8,6 +8,7 @@ import '/custom-elements/vi-install-ios.js';
 import '/custom-elements/vi-install-android.js';
 import '/custom-elements/vi-install-banner.js';
 import '/custom-elements/vi-mobilizon-events.js';
+import '/custom-elements/vi-onboarding.js';
 import '/custom-elements/vi-route-define.js';
 import SegmentPanel from '/custom-elements/vi-segment-panel.js';
 import PointPanel from '/custom-elements/vi-point-panel.js';
@@ -94,6 +95,7 @@ class ViMain extends HTMLElement {
                     </div>
                 </div>
                 <vi-mobilizon-events></vi-mobilizon-events>
+                <vi-onboarding></vi-onboarding>
             </div>
             <vi-install-banner></vi-install-banner>
         `;
@@ -152,12 +154,13 @@ class ViMain extends HTMLElement {
       // Créer les marqueurs
       this.setMarkers(startLng, startLat, endLng, endLat);
 
-      // Attendre que la carte soit chargée avant de calculer la route
+      // Attendre que la carte soit chargée avant de calculer la route. Le
+      // départ vient du lien partagé : pas de demande de géolocalisation.
       if (this.map.loaded()) {
-        this.route();
+        this.route({ useExistingStart: true });
       } else {
         this.map.once('load', () => {
-          this.route();
+          this.route({ useExistingStart: true });
         });
       }
     } else if (params.has("point_lng") && params.has("point_lat")) {
@@ -247,7 +250,12 @@ class ViMain extends HTMLElement {
   }
 
   addMap() {
-    const position = JSON.parse(localStorage.getItem("position"));
+    let position = null;
+    try {
+      position = JSON.parse(localStorage.getItem("position"));
+    } catch (error) {
+      // Stockage indisponible ou contenu illisible : on part de la vue par défaut.
+    }
     // Centre par défaut. Si ces valeurs changent, mettre à jour
     // DEFAULT_MAP_LAT / DEFAULT_MAP_LNG dans src/usage.rs.
     let lng = position?.lng ?? -73.39899762303611;
@@ -263,17 +271,11 @@ class ViMain extends HTMLElement {
     // Mémorise la zone initiale avant même le chargement des tuiles. Le
     // tracker d'usage peut ainsi associer la première page vue à une position
     // (sinon les visites très courtes restent « Position inconnue »).
-    localStorage.setItem("position", JSON.stringify({ lng, lat, zoom }));
-
-    // Affichage de la vitesse
-    navigator.geolocation.watchPosition((position) => {
-      const speed = position.coords.speed ? position.coords.speed * 3.6 : 0;
-      const speedValue = document.getElementById("speed_value");
-      if (speedValue) {
-        speedValue.textContent = speed.toFixed(0);
-        speedValue.parentElement.style.display = (speed === 0 || speed == null) ? "none" : "flex";
-      }
-    });
+    try {
+      localStorage.setItem("position", JSON.stringify({ lng, lat, zoom }));
+    } catch (error) {
+      // Le suivi fonctionne aussi sans stockage local.
+    }
 
     this.map = new maplibregl.Map({
       container: 'map',
@@ -290,6 +292,8 @@ class ViMain extends HTMLElement {
     // Signale immédiatement le centre initial, sans attendre le chargement du
     // style et des tuiles.
     this.notifyUsagePosition();
+    // Un lien copié depuis la barre d'adresse garde toujours la vue courante.
+    this.syncMapUrl();
 
     this.map.on('style.load', () => {
       if (!new URLSearchParams(window.location.search).has("mercator")) {
@@ -297,7 +301,12 @@ class ViMain extends HTMLElement {
       }
     });
 
-    this.map.on("moveend", () => this.applyMapTheme());
+    this.map.on("moveend", () => {
+      this.applyMapTheme();
+      // Remontée fiable de la position après les déplacements programmatiques
+      // (fitBounds d'itinéraire, lien profond, etc.), sans attendre le debounce.
+      this.notifyUsagePosition();
+    });
 
     // Fournir les images manquantes à la demande pour éviter les warnings
     this.map.on('styleimagemissing', async (e) => {
@@ -331,6 +340,7 @@ class ViMain extends HTMLElement {
     this.geolocate.on('trackuserlocationstart', () => { this.isGeolocateActive = true; });
     this.geolocate.on('trackuserlocationend', () => { this.isGeolocateActive = false; });
     this.geolocate.on('error', () => { this.isGeolocateActive = false; });
+    this.geolocate.on('geolocate', (position) => this.updatePositionState(position));
     this.map.addControl(this.geolocate);
     this.map.addControl(new maplibregl.AttributionControl({
       compact: true
@@ -341,7 +351,12 @@ class ViMain extends HTMLElement {
       this.notifyUsagePosition();
       setTimeout(() => {
         this.applyMapTheme();
-        const layers = JSON.parse(localStorage.getItem("layers"));
+        let layers = null;
+        try {
+          layers = JSON.parse(localStorage.getItem("layers"));
+        } catch (error) {
+          // Stockage indisponible : on garde les couches par défaut.
+        }
         ["bixi", "bike_parking", "bike_shop", "drinking_water", "bicycle_repair_station"].forEach(layer => {
           const visible = !layers || !layers[layer] || layers[layer] !== "none";
           this.map.setLayoutProperty(layer, 'visibility', visible ? 'visible' : 'none');
@@ -418,65 +433,64 @@ class ViMain extends HTMLElement {
       if (timeout) clearTimeout(timeout);
       timeout = setTimeout(() => {
         const map = this.map;
-        // If a route or segment panel is present, preserve params; otherwise reset to position-only
-        const hasRoutePanel = !!this.querySelector('vi-route-panel');
-        const hasSegmentPanel = !!this.querySelector('vi-segment-panel');
-        if (hasRoutePanel || hasSegmentPanel) {
-          const url = new URL(window.location);
-          url.searchParams.set('lat', map.getCenter().lat);
-          url.searchParams.set('lng', map.getCenter().lng);
-          url.searchParams.set('zoom', map.getZoom());
-          replaceState(url);
-        } else {
-          const url = new URL(window.location);
-          url.searchParams.set('lat', map.getCenter().lat);
-          url.searchParams.set('lng', map.getCenter().lng);
-          url.searchParams.set('zoom', map.getZoom());
-          replaceState(url);
-        }
-        localStorage.setItem("position", JSON.stringify({
-          lng: map.getCenter().lng,
-          lat: map.getCenter().lat,
-          zoom: map.getZoom()
-        }));
+        // La position de suivi passe en premier : une erreur de l'URL ou du
+        // stockage local ne doit pas empêcher sa remontée (surtout dans le
+        // WebView Facebook, où history.replaceState peut être capricieux).
         this.notifyUsagePosition();
+        try {
+          localStorage.setItem("position", JSON.stringify({
+            lng: map.getCenter().lng,
+            lat: map.getCenter().lat,
+            zoom: map.getZoom()
+          }));
+        } catch (error) {
+          // Stockage indisponible : la carte reste fonctionnelle.
+        }
+        this.syncMapUrl();
         if (this.querySelector('#info_panel_up')) {
           this.infoPanelUp();
         }
       }, 1000);
     });
+  }
 
-    // Démarre une géolocalisation en arrière-plan pour garder la position disponible
-    if (navigator.geolocation) {
-      const geoSuccess = (position) => {
-        const coords = {
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-          accuracy: position.coords.accuracy,
-          speed: position.coords.speed
-        };
-        // Stocke la dernière position pour y accéder quand nécessaire
-        this._lastPosition = coords;
+  // Met à jour la dernière position connue et l'affichage de la vitesse.
+  // Appelé uniquement après une action explicite de l'utilisateur (bouton de
+  // localisation, recherche d'itinéraire, suivi d'itinéraire) : plus de
+  // demande de géolocalisation automatique au chargement.
+  updatePositionState(position) {
+    if (!position?.coords) return;
+    this._lastPosition = {
+      lat: position.coords.latitude,
+      lng: position.coords.longitude,
+      accuracy: position.coords.accuracy,
+      speed: position.coords.speed
+    };
 
-        // Met à jour l'affichage de la vitesse si présent (sinon rien n'est affiché)
-        const speed = position.coords.speed ? position.coords.speed * 3.6 : 0;
-        const speedValue = document.getElementById("speed_value");
-        if (speedValue) {
-          speedValue.textContent = speed.toFixed(0);
-          speedValue.parentElement.style.display = (speed === 0 || speed == null) ? "none" : "flex";
-        }
-      };
+    const speed = position.coords.speed ? position.coords.speed * 3.6 : 0;
+    const speedValue = document.getElementById("speed_value");
+    if (speedValue) {
+      speedValue.textContent = speed.toFixed(0);
+      speedValue.parentElement.style.display = (speed === 0 || speed == null) ? "none" : "flex";
+    }
+  }
 
-      const geoError = (err) => {
-        console.warn("Geolocation error:", err);
-      };
+  locateUser() {
+    if (!this.geolocate) return false;
+    return this.geolocate.trigger();
+  }
 
-      // Options : haute précision, cache court
-      this._geoWatchId = navigator.geolocation.watchPosition(
-        geoSuccess,
-        geoError,
-        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
-      );
+  syncMapUrl() {
+    if (!this.map) return;
+    try {
+      const center = this.map.getCenter();
+      const url = new URL(window.location);
+      url.searchParams.set('lat', center.lat.toFixed(5));
+      url.searchParams.set('lng', center.lng.toFixed(5));
+      url.searchParams.set('zoom', this.map.getZoom().toFixed(2));
+      replaceState(url);
+    } catch (error) {
+      console.warn("Mise à jour de l'URL impossible:", error);
     }
   }
 
@@ -731,7 +745,7 @@ class ViMain extends HTMLElement {
         this.setMarkers(event.lngLat.lng, event.lngLat.lat,
           this.changeStartDestination.lng, this.changeStartDestination.lat);
         this.changeStartDestination = null;
-        this.route();
+        this.route({ useExistingStart: true });
         return;
       }
 
@@ -1075,7 +1089,7 @@ class ViMain extends HTMLElement {
     }
   }
 
-  async route() {
+  async route({ useExistingStart = false } = {}) {
     // Vérifier qu'on a une destination (end_marker)
     if (!this.end_marker) {
       console.warn("route() : pas de destination (end_marker)");
@@ -1083,6 +1097,21 @@ class ViMain extends HTMLElement {
     }
 
     window.viUsage?.track('route');
+
+    // Un départ déjà positionné (lien d'itinéraire partagé ou « changer le
+    // départ ») est conservé : calcul direct, sans redemander la position GPS.
+    const existingStart = useExistingStart
+      && this.start_marker
+      && this.start_marker.getElement()?.getAttribute('data-temp') !== 'true'
+      ? this.start_marker.getLngLat()
+      : null;
+    if (existingStart) {
+      const info = document.getElementById("info");
+      const routeSearching = new RouteSearching();
+      info.innerHTML = ``;
+      info.appendChild(routeSearching);
+      return;
+    }
 
     // Quand on clique "Itinéraire", on utilise TOUJOURS la GPS comme départ
     // On supprime le marqueur de segment (ORANGE) s'il existe

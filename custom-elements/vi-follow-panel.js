@@ -154,6 +154,7 @@ class FollowPanel extends HTMLElement {
             return;
         }
         navigator.geolocation.getCurrentPosition(async (position) => {
+            getViMain().updatePositionState(position);
 
             let lastPassedVertexIndex = this.findLastPassedVertex(
                 position.coords.longitude,

@@ -1,5 +1,5 @@
 import { getViMain } from '/custom-elements/vi-context.js';
-import { detectPlatform, hasNativeInstallPrompt, isStandalone, replaceState, setInstallPromptActive } from '/custom-elements/vi-install-utils.js';
+import { copyText, detectPlatform, hasNativeInstallPrompt, isStandalone, replaceState, setInstallPromptActive } from '/custom-elements/vi-install-utils.js';
 let html = String.raw;
 class ViMenu extends HTMLElement {
   constructor() {
@@ -42,6 +42,22 @@ class ViMenu extends HTMLElement {
                 vi-menu #fediverse-login > div {
                     min-width: 0;
                     flex: 1;
+                }
+
+                vi-menu #menu-toast {
+                    position: fixed;
+                    left: 50%;
+                    bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+                    transform: translateX(-50%);
+                    z-index: 60;
+                    display: none;
+                    padding: 0.5rem 0.875rem;
+                    border-radius: 999px;
+                    background-color: rgb(17 24 39 / 0.92);
+                    color: #fff;
+                    font-size: 0.85rem;
+                    pointer-events: none;
+                    white-space: nowrap;
                 }
             </style>
             <md-icon-button
@@ -113,6 +129,14 @@ class ViMenu extends HTMLElement {
                         <span class="material-icons" id="rv-check" style="font-size: 1.25rem; color: #16a34a; display: none;">check</span>
                     </div>
                 </md-menu-item>
+                <md-menu-item id="share-map">
+                    <div style="display: flex; align-items: center;">
+                        <span class="material-icons" style="font-size: 1.5rem; margin-right: 0.5em;">share</span>
+                        <div style="font-size: 1.125rem;">
+                            Partager la carte
+                        </div>
+                    </div>
+                </md-menu-item>
                 <md-menu-item>
                     <a href="/documentation" style="display: flex; align-items: center;">
                         <span class="material-icons" style="font-size: 1.5rem; margin-right: 0.5em;">menu_book</span>
@@ -138,6 +162,7 @@ class ViMenu extends HTMLElement {
                 </div>
             </md-dialog>
 
+            <div id="menu-toast" role="status" aria-live="polite"></div>
             <vi-install-android id="android-install"></vi-install-android>
             <vi-install-ios id="ios-install"></vi-install-ios>
             `;
@@ -164,6 +189,7 @@ class ViMenu extends HTMLElement {
     this.setupInstallUi();
 
     this.querySelector('#osm-edit').addEventListener('click', () => this.clickOSMEdit());
+    this.querySelector('#share-map').addEventListener('click', () => this.shareMap());
 
     // Route verte : bascule le mode rv=1 (recharge la page)
     const rvCheck = this.querySelector('#rv-check');
@@ -303,6 +329,46 @@ class ViMenu extends HTMLElement {
     let lat = map && map.getCenter().lat;
     let lng = map && map.getCenter().lng;
     window.open(`https://www.openstreetmap.org/#map=${zoom}/${lat}/${lng}&layers=C`, '_blank');
+  }
+
+  shareMap() {
+    this.querySelector('md-menu').open = false;
+    this.querySelector('#vi-menu').selected = false;
+
+    const map = getViMain()?.map;
+    const url = new URL(window.location);
+    if (map) {
+      const center = map.getCenter();
+      url.searchParams.set('lat', center.lat.toFixed(5));
+      url.searchParams.set('lng', center.lng.toFixed(5));
+      url.searchParams.set('zoom', map.getZoom().toFixed(2));
+    }
+    const shareUrl = url.toString();
+
+    if (navigator.share) {
+      navigator.share({
+        title: 'Vélo info',
+        text: 'La carte cyclable',
+        url: shareUrl,
+      }).catch((error) => {
+        if (error && error.name === 'AbortError') return;
+        this.copyShareUrl(shareUrl);
+      });
+      return;
+    }
+    this.copyShareUrl(shareUrl);
+  }
+
+  async copyShareUrl(url) {
+    const copied = await copyText(url);
+    const toast = this.querySelector('#menu-toast');
+    if (!toast) return;
+    toast.textContent = copied ? 'Lien copié' : 'Copie impossible';
+    toast.style.display = 'block';
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      toast.style.display = 'none';
+    }, 2200);
   }
 
   setupInstallUi() {

@@ -135,6 +135,7 @@ export default class RouteSearching extends HTMLElement {
                 start = await new Promise((resolve, reject) => {
                     navigator.geolocation.getCurrentPosition(
                         (position) => {
+                            this.viMain?.updatePositionState(position);
                             resolve(position);
                             this.querySelector("#search_position_dialog").removeAttribute("open");
                         },
