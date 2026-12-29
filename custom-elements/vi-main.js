@@ -1192,7 +1192,8 @@ class ViMain extends HTMLElement {
   }
 
   // Recoloure le fond de carte (fond, eau, routes, bâtiments, labels) selon le thème.
-  // Les calques de données (pistes cyclables, reports, etc.) gardent leurs couleurs.
+  // Les calques de données (pistes cyclables, reports, etc.) gardent leurs couleurs,
+  // sauf la neige au sol dont le motif clair est atténué en mode sombre.
   applyMapTheme() {
     if (!this.map || !this.map.isStyleLoaded()) return;
     const dark = this.theme === 'dark';
@@ -1244,6 +1245,8 @@ class ViMain extends HTMLElement {
     set('Other border', 'line-color', 'hsl(356, 32%, 83%)', '#6a6466');
     set('Other border dash', 'line-color', 'hsl(356, 32%, 83%)', '#6a6466');
     set('Disputed border', 'line-color', 'hsl(354, 33%, 88%)', '#8a8487');
+    // Neige au sol : le motif (snow-margin.png) est très clair, on le rend discret en mode sombre.
+    set('city_snow', 'fill-opacity', 0.5, 0.18);
     // Labels : texte clair sur halo sombre (ou l'inverse en clair)
     const labelLayers = ['Ocean labels', 'Sea labels', 'Lakeline labels', 'River_name labels', 'Road labels', 'Village labels', 'Town labels', 'State labels', 'City labels', 'name'];
     labelLayers.forEach(l => {
