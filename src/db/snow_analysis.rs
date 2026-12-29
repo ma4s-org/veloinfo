@@ -1,8 +1,6 @@
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
 
-use crate::db::utils::distance_meters;
-
 /// Grille régulière de profondeur de neige (analyse CaLDAS-NSRPS).
 #[derive(Debug, Clone)]
 pub struct SnowGrid {
@@ -15,17 +13,11 @@ pub struct SnowGrid {
     pub pixels: Vec<f32>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct SnowGridSample {
-    pub depth_cm: f64,
-    pub cell_lon: f64,
-    pub cell_lat: f64,
-}
-
 impl SnowGrid {
     /// Échantillonne la maille contenant le point (nearest neighbour) et
-    /// retourne la profondeur en cm ainsi que le centre de la maille.
-    pub fn sample(&self, lon: f64, lat: f64) -> Option<SnowGridSample> {
+    /// retourne la profondeur en cm, ou `None` si le point est hors grille ou
+    /// si la valeur est invalide.
+    pub fn sample_depth_cm(&self, lon: f64, lat: f64) -> Option<f64> {
         if !lon.is_finite() || !lat.is_finite() {
             return None;
         }
@@ -48,19 +40,7 @@ impl SnowGrid {
         if !depth_m.is_finite() || depth_m < 0.0 {
             return None;
         }
-
-        Some(SnowGridSample {
-            depth_cm: depth_m * 100.0,
-            cell_lon: self.left + (col as f64 + 0.5) * self.pixel_width,
-            cell_lat: self.top - (row as f64 + 0.5) * self.pixel_height,
-        })
-    }
-
-    /// Échantillonne la maille contenant le point et retourne la profondeur
-    /// en cm, ou `None` si le point est hors grille ou si la valeur est
-    /// invalide.
-    pub fn sample_depth_cm(&self, lon: f64, lat: f64) -> Option<f64> {
-        self.sample(lon, lat).map(|sample| sample.depth_cm)
+        Some(depth_m * 100.0)
     }
 
     pub fn pixels_as_bytes(&self) -> Vec<u8> {
@@ -120,7 +100,6 @@ pub struct SnowPoint {
     pub source: String,
     pub depth_cm: f64,
     pub measured_at: DateTime<Utc>,
-    pub distance_m: f64,
 }
 
 /// Enregistre la dernière grille d'analyse (une seule ligne conservée).
@@ -221,13 +200,11 @@ pub async fn snow_at_point(conn: &PgPool, lng: f64, lat: f64) -> Option<SnowPoin
         row.pixel_height,
         &row.pixels,
     )?;
-    let sample = grid.sample(lng, lat)?;
-    let distance_m = distance_meters(lat, lng, sample.cell_lat, sample.cell_lon);
+    let depth_cm = grid.sample_depth_cm(lng, lat)?;
 
     Some(SnowPoint {
         source: row.source,
-        depth_cm: sample.depth_cm,
+        depth_cm,
         measured_at: row.measured_at,
-        distance_m,
     })
 }

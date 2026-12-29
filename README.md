@@ -66,7 +66,7 @@ exposés par la vue `name_query`.
 
 Le panneau affiche aussi, pour le point cliqué (même sans point OSM nommé), la
 neige au sol issue de l'analyse ECCC CaLDAS-NSRPS : quantité, moment de
-l'analyse, source et distance au centre de la maille 2,5 km.
+l'analyse et source.
 
 ## Impact sur les trajets à vélo
 
@@ -181,9 +181,8 @@ considérée enneigée à partir de **1 cm** de neige au sol.
 La même grille est conservée dans la table `snow_analysis_grid` avec
 l'horodatage de l'analyse (récupéré dans le nom du fichier GeoMet). Le panneau
 d'un point cliqué sur la carte échantillonne cette grille à la position du
-point et affiche la quantité, le moment de l'analyse, la source et la distance
-au centre de la maille 2,5 km : la ville et le point utilisent donc la même
-source ECCC/CaLDAS.
+point et affiche la quantité, le moment de l'analyse et la source : la ville
+et le point utilisent donc la même source ECCC/CaLDAS.
 
 En cas d'échec réseau ou de réponse invalide, l'état précédent est conservé.
 Si des villes changent d'état, le cache de routage est vidé.

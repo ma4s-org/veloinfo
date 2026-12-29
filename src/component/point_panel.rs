@@ -26,7 +26,6 @@ struct SnowPanelData {
     quantity: String,
     measured_at: String,
     source: String,
-    distance: String,
 }
 
 fn tag<'a>(tags: &'a Value, keys: &[&str]) -> Option<&'a str> {
@@ -469,19 +468,6 @@ fn format_depth_cm(depth_cm: f64) -> String {
     }
 }
 
-fn format_distance(meters: f64) -> String {
-    if meters < 1000.0 {
-        format!("{meters:.0} m")
-    } else {
-        let km = meters / 1000.0;
-        if km < 10.0 {
-            format!("{km:.1} km").replace('.', ",")
-        } else {
-            format!("{km:.0} km")
-        }
-    }
-}
-
 fn format_measurement_time(measured_at: DateTime<Utc>) -> String {
     let local = measured_at.with_timezone(&Montreal);
     format!(
@@ -498,10 +484,7 @@ fn snow_details(snow: &SnowPoint) -> Option<SnowPanelData> {
     }
 
     let source = match snow.source.as_str() {
-        "eccc-caldas" => {
-            "Environnement et Changement climatique Canada — analyse CaLDAS-NSRPS (maille 2,5 km)"
-                .to_string()
-        }
+        "eccc-caldas" => "ECCC — CaLDAS-NSRPS (2,5 km)".to_string(),
         other => other.to_string(),
     };
 
@@ -509,7 +492,6 @@ fn snow_details(snow: &SnowPoint) -> Option<SnowPanelData> {
         quantity: format_depth_cm(snow.depth_cm),
         measured_at: format_measurement_time(snow.measured_at),
         source,
-        distance: format_distance(snow.distance_m),
     })
 }
 
@@ -624,13 +606,10 @@ mod tests {
     }
 
     #[test]
-    fn formate_la_neige_et_la_distance() {
+    fn formate_la_neige() {
         assert_eq!(format_depth_cm(0.0), "0 cm");
         assert_eq!(format_depth_cm(12.0), "12 cm");
         assert_eq!(format_depth_cm(2.5), "2,5 cm");
-        assert_eq!(format_distance(450.0), "450 m");
-        assert_eq!(format_distance(5200.0), "5,2 km");
-        assert_eq!(format_distance(12000.0), "12 km");
     }
 
     #[test]
@@ -642,14 +621,12 @@ mod tests {
             source: "eccc-caldas".to_string(),
             depth_cm: 18.0,
             measured_at,
-            distance_m: 5200.0,
         };
         let snow = snow_details(&snow_point).unwrap();
 
         assert_eq!(snow.quantity, "18 cm");
         assert_eq!(snow.measured_at, "29 décembre 2026 à 08:48");
-        assert!(snow.source.contains("CaLDAS-NSRPS"));
-        assert_eq!(snow.distance, "5,2 km");
+        assert_eq!(snow.source, "ECCC — CaLDAS-NSRPS (2,5 km)");
     }
 
     #[test]
@@ -661,7 +638,6 @@ mod tests {
             source: "eccc-caldas".to_string(),
             depth_cm: 0.0,
             measured_at,
-            distance_m: 5200.0,
         };
         assert!(snow_details(&snow_point).is_none());
 

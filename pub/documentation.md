@@ -203,7 +203,7 @@ géométrie exploitable pour l'instant.
 
 | Source | Données |
 | --- | --- |
-| Environnement et Changement climatique Canada, CaLDAS-NSRPS 2,5 km via [GeoMet](https://geo.weather.gc.ca/geomet) (licence du gouvernement ouvert – Canada) | Analyse de profondeur de neige au sol `CaLDAS-NSRPS_2.5km_SnowDepth` (m), grille HRDPS 2,5 km mise à jour toutes les 3 heures, échantillonnée au point représentatif de chaque ville. La même grille est conservée pour le point cliqué sur la carte : le panneau affiche la quantité, le moment de l'analyse, la source et la distance au centre de la maille 2,5 km. |
+| Environnement et Changement climatique Canada, CaLDAS-NSRPS 2,5 km via [GeoMet](https://geo.weather.gc.ca/geomet) (licence du gouvernement ouvert – Canada) | Analyse de profondeur de neige au sol `CaLDAS-NSRPS_2.5km_SnowDepth` (m), grille HRDPS 2,5 km mise à jour toutes les 3 heures, échantillonnée au point représentatif de chaque ville. La même grille est conservée pour le point cliqué sur la carte : le panneau affiche la quantité, le moment de l'analyse et la source. |
 
 ## Travaux routiers
 
