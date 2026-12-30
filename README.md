@@ -149,7 +149,7 @@ le service peut changer sans préavis. Deux couches sont importées :
 | Couche | Géométrie | Contenu |
 | --- | --- | --- |
 | Opération déneigement en cours | polygones | Opérations en cours (`NOM`, `STATUT`) ; vide lorsqu'aucune opération n'est en cours |
-| Feux clignotants | points | État du feu et du stationnement ; seuls les feux allumés (rouge) et programmés (orange) sont affichés sur la carte |
+| Feux clignotants | points | État du feu et du stationnement ; seuls les feux allumés (rouge) et programmés (orange) sont affichés sur la carte. La rue OSM la plus proche est associée à chaque feu actif (`kind = 'light_street'`) et colorée comme les rues d'Info Neige (rose soutenu en cours, rose pâle pointillé planifié). |
 
 Le service est en EPSG:32187 (MTM zone 7) : les requêtes demandent
 l'EPSG:4326, puis PostGIS reprojette les géométries en EPSG:3857. Les

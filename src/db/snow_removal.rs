@@ -53,8 +53,10 @@ pub async fn snow_removal_mvt(
             -- À Québec, les feux clignotants existent en permanence : on
             -- affiche ceux qui sont allumés (interdiction de stationnement)
             -- et ceux qui sont programmés pour une prochaine opération, sans
-            -- couvrir la carte des feux éteints ou hors service.
-            AND (s.kind <> 'light' OR s.status IN ('in_progress', 'planned'))
+            -- couvrir la carte des feux éteints ou hors service. Les rues
+            -- associées (light_street) suivent les mêmes états.
+            AND (s.kind NOT IN ('light', 'light_street')
+                 OR s.status IN ('in_progress', 'planned'))
     )
     SELECT ST_AsMVT(mvtgeom.*, 'snow_removal', 4096, 'geom')
     FROM mvtgeom;

@@ -252,7 +252,10 @@ ville concernée est conservé.
   planifié, sans information).
 - **Québec** : deux couches sont importées, les opérations en cours (polygones)
   et les feux clignotants (points). Seuls les feux allumés (rouge) et
-  programmés (orange) sont affichés.
+  programmés (orange) sont affichés. La rue OpenStreetMap la plus proche de
+  chaque feu actif est également associée et affichée comme les rues d'Info
+  Neige (rose soutenu pour un feu allumé, rose pâle pointillé pour un feu
+  programmé).
 
 Seuls les états « en cours » (rose soutenu) et « planifié » (rose pâle) sont
 affichés par défaut, à partir du zoom 11. Un clic sur un tronçon, une zone ou

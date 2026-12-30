@@ -220,6 +220,50 @@ async fn replace_quebec(conn: &PgPool, features: &[SnowFeature]) -> Result<(), s
         .await?;
     }
 
+    // Associe chaque feu allumé ou programmé à la rue la plus proche du réseau
+    // OpenStreetMap pour colorer la rue comme sur la carte Info Neige. Un même
+    // tronçon OSM n'est conservé qu'une fois, avec l'état le plus prioritaire
+    // (allumé avant programmé).
+    sqlx::query(
+        r#"
+        INSERT INTO snow_removal (id, city, kind, name, raw_status, detail, geom)
+        SELECT DISTINCT ON (road.way_id)
+            road.way_id,
+            'quebec',
+            'light_street',
+            road.name,
+            light.raw_status,
+            light.detail,
+            road.geom
+        FROM snow_removal_status AS light
+        JOIN LATERAL (
+            SELECT t.way_id, t.name, t.geom
+            FROM transportation AS t
+            WHERE t.highway IN (
+                'motorway', 'trunk', 'primary', 'secondary', 'tertiary',
+                'motorway_link', 'trunk_link', 'primary_link',
+                'secondary_link', 'tertiary_link',
+                'unclassified', 'residential', 'living_street', 'service', 'road'
+            )
+              AND t.name IS NOT NULL
+              AND btrim(t.name) <> ''
+              AND t.geom && ST_Expand(light.geom, 30)
+            ORDER BY t.geom <-> light.geom
+            LIMIT 1
+        ) AS road ON true
+        WHERE light.city = 'quebec'
+          AND light.kind = 'light'
+          AND light.status IN ('in_progress', 'planned')
+          AND ST_Distance(light.geom, road.geom) <= 30
+        ORDER BY
+            road.way_id,
+            CASE light.status WHEN 'in_progress' THEN 0 ELSE 1 END,
+            light.id
+        "#,
+    )
+    .execute(&mut *tx)
+    .await?;
+
     tx.commit().await?;
     Ok(())
 }

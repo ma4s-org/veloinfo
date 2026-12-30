@@ -48,7 +48,7 @@ function groupSegments(segments) {
 }
 
 function statusFor(group) {
-    if (group.kind === "light") {
+    if (group.kind === "light" || group.kind === "light_street") {
         if (group.status === "in_progress") {
             return { label: "Feu clignotant allumé", color: "var(--vi-pink, #be185d)", icon: "🚜" };
         }
