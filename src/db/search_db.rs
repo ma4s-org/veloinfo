@@ -14,36 +14,46 @@ pub async fn get(
     conn: &sqlx::Pool<Postgres>,
 ) -> Vec<SearchResultDB> {
     match sqlx::query_as(
-            r#"SELECT name, lng, lat FROM (
-                    SELECT DISTINCT ON (name) name, lng, lat, geom FROM (
-                        SELECT
-                            street || ', ' || city as name,
-                            CASE
-                                WHEN ST_GeometryType(geom) = 'ST_Point' THEN ST_X(ST_Transform(geom, 4326))
-                                ELSE ST_X(ST_Transform(ST_PointN(geom, 1), 4326))
-                            END as lng,
-                            CASE
-                                WHEN ST_GeometryType(geom) = 'ST_Point' THEN ST_Y(ST_Transform(geom, 4326))
-                                ELSE ST_Y(ST_Transform(ST_PointN(geom, 1), 4326))
-                            END as lat,
-                            geom,
-                            ROW_NUMBER() OVER(PARTITION BY city, street ORDER BY ar.geom<-> ST_Transform(ST_SetSRID(ST_MakePoint($2, $3), 4326), 3857)) AS rn
-                        FROM address_range ar
-                        WHERE tsvector  @@ (plainto_tsquery('simple', unaccent($1))::text || ':*')::tsquery
-                    union
-                        select
-                            name || ' ' || coalesce(tags::JSONB->>'addr:street', '') || ' ' || coalesce(tags::JSONB->>'addr:city', '') as name,
-                            ST_X(ST_Transform(geom, 4326)) as lng,
-                            ST_Y(ST_Transform(geom, 4326)) as lat,
-                            geom,
-                            1 as rn
-                        from name_query
-                        where tsvector  @@ (plainto_tsquery('simple', unaccent($1))::text || ':*')::tsquery
-                    ) t WHERE rn = 1 and name is not null
-                    ORDER BY name
-            ) result
-            order by geom <-> ST_Transform(ST_SetSRID(ST_MakePoint($2, $3), 4326), 3857)
-            limit 20;
+            r#"WITH params AS MATERIALIZED (
+                    SELECT
+                        prefix_tsquery($1) AS query,
+                        ST_Transform(ST_SetSRID(ST_MakePoint($2, $3), 4326), 3857) AS point
+                ),
+                address_candidates AS (
+                    SELECT DISTINCT ON (ar.city, ar.street)
+                        ar.street || ', ' || ar.city AS name,
+                        CASE
+                            WHEN ST_GeometryType(ar.geom) = 'ST_Point' THEN ar.geom
+                            ELSE ST_PointN(ar.geom, 1)
+                        END AS geom
+                    FROM address_range ar, params p
+                    WHERE ar.tsvector @@ p.query
+                    ORDER BY ar.city, ar.street, ar.geom <-> p.point
+                ),
+                name_candidates AS (
+                    SELECT
+                        nq.name || ' ' || coalesce(nq.tags::JSONB->>'addr:street', '') || ' ' || coalesce(nq.tags::JSONB->>'addr:city', '') AS name,
+                        nq.geom
+                    FROM name_query nq, params p
+                    WHERE nq.tsvector @@ p.query
+                ),
+                dedup AS (
+                    SELECT DISTINCT ON (c.name) c.name, c.geom
+                    FROM (
+                        SELECT name, geom FROM address_candidates
+                        UNION ALL
+                        SELECT name, geom FROM name_candidates
+                    ) c, params p
+                    WHERE c.name IS NOT NULL
+                    ORDER BY c.name, c.geom <-> p.point
+                )
+                SELECT
+                    d.name,
+                    ST_X(ST_Transform(d.geom, 4326)) AS lng,
+                    ST_Y(ST_Transform(d.geom, 4326)) AS lat
+                FROM dedup d, params p
+                ORDER BY d.geom <-> p.point
+                LIMIT 20;
            "#,
         )
         .bind(request)
@@ -68,40 +78,52 @@ pub async fn get_with_adress(
     conn: &sqlx::Pool<Postgres>,
 ) -> Vec<SearchResultDB> {
     let odd_even = if number % 2 == 0 { "even" } else { "odd" };
-    let r = match sqlx::query_as(
-        r#"select * 
-            from (
-                select distinct on (name)
-                    name, lng, lat, geom
-                from (
-                    select
-                        $2 || ' ' || street || ', ' || COALESCE(city,'') as name,
-                        ST_X(ST_Transform(geom, 4326)) as lng,
-                        ST_Y(ST_Transform(geom, 4326)) as lat,
-                        geom
-                    from address_node an
-                    where to_tsvector('simple', unaccent(coalesce(street, '') || ' ' || coalesce(city, ''))) @@ (plainto_tsquery('simple', unaccent($1))::text || ':*')::tsquery
-                        and housenumber = $2
-                    union
-                    select
-                        $2 || ' ' || street || ', ' || COALESCE(city,'') as name,
-                        CASE
-                            WHEN ST_GeometryType(geom) = 'ST_Point' THEN ST_X(ST_Transform(st_centroid(geom), 4326))
-                            ELSE ST_X(ST_Transform(st_centroid(geom), 4326))
-                        END as lng,
-                        CASE
-                            WHEN ST_GeometryType(geom) = 'ST_Point' THEN ST_Y(ST_Transform(st_centroid(geom), 4326))
-                            ELSE ST_Y(ST_Transform(st_centroid(geom), 4326))
-                        END as lat,
-                        st_centroid(geom) as geom
-                    from address_range ar 
-                    where tsvector @@ (plainto_tsquery('simple', unaccent($1))::text || ':*')::tsquery
-                        and (start <= $2 and "end" >= $2 or start >= $2 and "end" <= $2)
-                        and odd_even = $3
-                ) combined
-            ) t
-            order by
-            geom<-> ST_Transform(ST_SetSRID(ST_MakePoint($4, $5), 4326), 3857)"#,
+    match sqlx::query_as(
+        r#"WITH params AS MATERIALIZED (
+                SELECT
+                    prefix_tsquery($1) AS query,
+                    ST_Transform(ST_SetSRID(ST_MakePoint($4, $5), 4326), 3857) AS point
+            ),
+            address_nodes AS (
+                SELECT
+                    $2 || ' ' || an.street || ', ' || coalesce(an.city, '') AS name,
+                    an.geom AS geom
+                FROM address_node an, params p
+                WHERE to_tsvector(
+                        'simple',
+                        immutable_unaccent(coalesce(an.street, '') || ' ' || coalesce(an.city, ''))
+                    ) @@ p.query
+                  AND an.housenumber = $2
+            ),
+            address_ranges AS (
+                SELECT
+                    $2 || ' ' || ar.street || ', ' || coalesce(ar.city, '') AS name,
+                    st_centroid(ar.geom) AS geom
+                FROM address_range ar, params p
+                WHERE ar.tsvector @@ p.query
+                  AND (
+                      (ar.start <= $2 AND ar."end" >= $2)
+                      OR (ar.start >= $2 AND ar."end" <= $2)
+                  )
+                  AND ar.odd_even = $3
+            ),
+            dedup AS (
+                SELECT DISTINCT ON (c.name) c.name, c.geom
+                FROM (
+                    SELECT name, geom FROM address_nodes
+                    UNION ALL
+                    SELECT name, geom FROM address_ranges
+                ) c, params p
+                WHERE c.name IS NOT NULL
+                ORDER BY c.name, c.geom <-> p.point
+            )
+            SELECT
+                d.name,
+                ST_X(ST_Transform(d.geom, 4326)) AS lng,
+                ST_Y(ST_Transform(d.geom, 4326)) AS lat
+            FROM dedup d, params p
+            ORDER BY d.geom <-> p.point
+            LIMIT 20;"#,
     )
     .bind(request)
     .bind(number)
@@ -116,9 +138,7 @@ pub async fn get_with_adress(
             eprintln!("Error getting SearchResultDB 2: {}", e);
             Vec::new()
         }
-    };
-    println!("get_with_adress: {:?}", r);
-    r
+    }
 }
 
 /// Informations brutes sur le point nommé le plus proche du clic.

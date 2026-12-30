@@ -176,7 +176,21 @@ CREATE INDEX ON import.edge (city_name);
 CREATE INDEX ON import.edge (way_id);
 ANALYZE;
 
--- F. Vues de recherche
+-- F. Vues et index de recherche
+-- unaccent() est STABLE ; ce wrapper IMMUTABLE permet l'index d'expression.
+CREATE OR REPLACE FUNCTION public.immutable_unaccent(text)
+RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+AS \$\$ SELECT public.unaccent('public.unaccent'::regdictionary, \$1); \$\$;
+
+CREATE INDEX ON import.address_node USING GIN (
+    to_tsvector(
+        'simple',
+        public.immutable_unaccent(coalesce(street, '') || ' ' || coalesce(city, ''))
+    )
+);
+CREATE INDEX ON import.address_node (housenumber);
+ANALYZE import.address_node;
+
 CREATE MATERIALIZED VIEW import.address_range AS
     SELECT a.geom, a.odd_even, an1.city, an1.street, an1.housenumber as start, an2.housenumber as end,
            (to_tsvector('simple', unaccent(coalesce(an1.street, '') || ' ' || coalesce(an1.city, '')))) as tsvector

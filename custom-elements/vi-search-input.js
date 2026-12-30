@@ -13,6 +13,7 @@ class SearchInput extends HTMLElement {
     query = "";
     selectedIndex = -1;
     abortController = new AbortController();
+    searchTimer = null;
     constructor() {
         super();
         // upgrade recentTargets to the new format
@@ -72,6 +73,14 @@ class SearchInput extends HTMLElement {
         queryInput.addEventListener("click", (event) => this.search(event));
     }
 
+    scheduleSearch(event) {
+        clearTimeout(this.searchTimer);
+        this.searchTimer = setTimeout(() => {
+            this.searchTimer = null;
+            this.search(event);
+        }, 200);
+    }
+
     handleKeyboardNav(event) {
         const results = this.querySelector("#search_results")?.querySelectorAll("search-result") || [];
 
@@ -85,6 +94,8 @@ class SearchInput extends HTMLElement {
             this.updateSelection(results);
         } else if (event.key === "Enter") {
             event.preventDefault();
+            clearTimeout(this.searchTimer);
+            this.searchTimer = null;
             if (this.selectedIndex >= 0 && results[this.selectedIndex]) {
                 results[this.selectedIndex].querySelector("div").click();
             } else {
@@ -93,7 +104,7 @@ class SearchInput extends HTMLElement {
             this.querySelector("#search_results").innerHTML = "";
         } else {
             this.selectedIndex = -1;
-            this.search(event);
+            this.scheduleSearch(event);
         }
     }
 
