@@ -3791,7 +3791,7 @@
       "type": "symbol",
       "source": "veloinfo_all_node",
       "source-layer": "all_node",
-      "minzoom": 14,
+      "minzoom": 16,
       "maxzoom": 22,
       "layout": {
         "text-font": [
