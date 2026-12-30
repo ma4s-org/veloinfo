@@ -78,6 +78,32 @@ fn is_default_map_position(lat: Option<f64>, lng: Option<f64>, zoom: Option<f64>
     (lat - DEFAULT_MAP_LAT).abs() < 1e-9 && (lng - DEFAULT_MAP_LNG).abs() < 1e-9
 }
 
+/// Vrai si le chemin désigne le tableau de bord des statistiques ou une de ses
+/// ressources. Les cartes affichées sur `/stats` (carte des sessions et aperçus
+/// d'itinéraires) ne doivent jamais être comptées comme des visites.
+fn is_stats_path(path: &str) -> bool {
+    let path = path.split(['?', '#']).next().unwrap_or(path);
+    path == "/stats" || path.starts_with("/stats/")
+}
+
+/// Vrai si la requête a été émise depuis une page `/stats`.
+///
+/// On se fie à l'en-tête `Referer` envoyé par le navigateur pour la requête
+/// courante, pas au référent de navigation (qui peut être `/stats` quand on
+/// revient normalement sur la carte).
+pub fn request_comes_from_stats(headers: &HeaderMap) -> bool {
+    let Some(referer) = headers
+        .get(header::REFERER)
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    match reqwest::Url::parse(referer) {
+        Ok(url) => is_stats_path(url.path()),
+        Err(_) => is_stats_path(referer),
+    }
+}
+
 #[derive(Template, WebTemplate)]
 #[template(path = "usage.html", escape = "none")]
 pub struct UsageTemplate;
@@ -117,7 +143,7 @@ fn usage_admin_label() -> String {
 }
 
 /// Vérifie que la session navigateur est reliée au compte administrateur.
-async fn is_usage_admin(state: &VeloinfoState, jar: &CookieJar) -> bool {
+pub async fn is_usage_admin(state: &VeloinfoState, jar: &CookieJar) -> bool {
     let expected = normalize_acct(&usage_admin_acct());
     let mut candidates = Vec::new();
 
@@ -213,6 +239,12 @@ pub struct UsageRouteTrack {
     chosen_route: Option<String>,
     progress: Option<f64>,
     remaining_km: Option<f64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UsageForget {
+    session_id: Option<String>,
+    visitor_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -599,8 +631,21 @@ fn detect_client(user_agent: &str) -> (String, String, String) {
 pub async fn usage_track(
     State(state): State<VeloinfoState>,
     headers: HeaderMap,
+    jar: CookieJar,
     Json(payload): Json<UsageTrack>,
 ) -> StatusCode {
+    // Les requêtes provenant de `/stats` (ou d'un ancien tracker encore en
+    // cache sur cette page) ne comptent pas dans les statistiques de sessions.
+    if request_comes_from_stats(&headers) {
+        return StatusCode::NO_CONTENT;
+    }
+    // Le navigateur de l'administrateur qui consulte `/stats` ne doit pas
+    // apparaître dans ses propres sessions (ni depuis `/`, ni depuis un autre
+    // onglet laissé ouvert).
+    if is_usage_admin(&state, &jar).await {
+        return StatusCode::NO_CONTENT;
+    }
+
     let Ok(session_id) = Uuid::parse_str(payload.session_id.trim()) else {
         return StatusCode::BAD_REQUEST;
     };
@@ -615,6 +660,9 @@ pub async fn usage_track(
     };
 
     let path = clean(payload.path, 300);
+    if path.as_deref().is_some_and(is_stats_path) {
+        return StatusCode::NO_CONTENT;
+    }
     let referrer = clean(payload.referrer, 300);
     let language = clean(payload.language, 40);
     let action = clean(payload.action, 60);
@@ -709,6 +757,52 @@ pub async fn usage_track(
     }
 
     StatusCode::NO_CONTENT
+}
+
+/// Efface les sessions du navigateur de l'administrateur courant.
+///
+/// Appelé par `/stats` à l'ouverture : les visites de l'administrateur ne
+/// doivent pas apparaître dans ses propres statistiques, y compris les
+/// sessions enregistrées avant la mise en place de l'exclusion.
+#[axum::debug_handler]
+pub async fn usage_forget(
+    State(state): State<VeloinfoState>,
+    jar: CookieJar,
+    Json(payload): Json<UsageForget>,
+) -> Result<StatusCode, StatusCode> {
+    if !is_usage_admin(&state, &jar).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    let session_id = payload
+        .session_id
+        .as_deref()
+        .and_then(|value| Uuid::parse_str(value.trim()).ok());
+    let visitor_id = payload
+        .visitor_id
+        .as_deref()
+        .and_then(|value| Uuid::parse_str(value.trim()).ok());
+    if session_id.is_none() && visitor_id.is_none() {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+
+    sqlx::query(
+        r#"
+        delete from usage_session
+        where ($1::uuid is not null and id = $1)
+           or ($2::uuid is not null and visitor_id = $2)
+        "#,
+    )
+    .bind(session_id)
+    .bind(visitor_id)
+    .execute(&state.conn)
+    .await
+    .map_err(|error| {
+        eprintln!("Usage: effacement des sessions admin: {:#}", error);
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Renvoie les sessions et les compteurs affichés sur `/stats`.
@@ -1094,8 +1188,16 @@ pub async fn record_route_request(
 #[axum::debug_handler]
 pub async fn usage_route_track(
     State(state): State<VeloinfoState>,
+    headers: HeaderMap,
+    jar: CookieJar,
     Json(payload): Json<UsageRouteTrack>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    // Les aperçus d'itinéraires affichés dans `/stats` ne sont pas des
+    // demandes d'itinéraire utilisateur et ne doivent pas créer de session.
+    if request_comes_from_stats(&headers) || is_usage_admin(&state, &jar).await {
+        return Ok(Json(serde_json::json!({ "ok": true })));
+    }
+
     let session_id = Uuid::parse_str(payload.session_id.trim())
         .map_err(|_| StatusCode::BAD_REQUEST)?;
     let visitor_id = payload
@@ -2541,6 +2643,34 @@ mod tests {
         assert_eq!(traffic_period(Some("week")), ("week", 25));
         assert_eq!(traffic_period(Some("month")), ("month", 35));
         assert_eq!(traffic_period(None), ("day", 29));
+    }
+
+    #[test]
+    fn detects_stats_paths() {
+        assert!(is_stats_path("/stats"));
+        assert!(is_stats_path("/stats?window=all"));
+        assert!(is_stats_path("/stats/sessions/42/visitor"));
+        assert!(!is_stats_path("/"));
+        assert!(!is_stats_path("/statistics"));
+        assert!(!is_stats_path("/statsfoo"));
+    }
+
+    #[test]
+    fn detects_tracking_requests_coming_from_stats() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::REFERER,
+            HeaderValue::from_static("https://veloinfo.ca/stats?window=live"),
+        );
+        assert!(request_comes_from_stats(&headers));
+
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::REFERER,
+            HeaderValue::from_static("https://veloinfo.ca/?lat=45.5&lng=-73.5"),
+        );
+        assert!(!request_comes_from_stats(&headers));
+        assert!(!request_comes_from_stats(&HeaderMap::new()));
     }
 
     #[test]

@@ -3,7 +3,31 @@ import * as maplibregl from '/node_modules/maplibre-gl/dist/maplibre-gl.mjs';
 const html = String.raw;
 
 const REFRESH_MS = 15000;
+const STATS_PAUSE_KEY = 'vi_usage_stats_pause';
+const STATS_PAUSE_REFRESH_MS = 15000;
 const RECENT_SECONDS = 24 * 60 * 60;
+
+// Pendant que le tableau de bord est visible, on met le tracker en pause dans
+// les autres onglets : la carte principale ouverte en arrière-plan ne doit pas
+// continuer à compter comme une session pendant qu'on consulte /stats.
+const setStatsPause = (active) => {
+  try {
+    if (active) {
+      window.localStorage.setItem(STATS_PAUSE_KEY, String(Date.now()));
+    } else {
+      window.localStorage.removeItem(STATS_PAUSE_KEY);
+    }
+  } catch {
+    // Stockage indisponible : rien à synchroniser entre les onglets.
+  }
+};
+
+if (!document.hidden) setStatsPause(true);
+document.addEventListener('visibilitychange', () => setStatsPause(!document.hidden));
+window.addEventListener('pagehide', () => setStatsPause(false));
+window.setInterval(() => {
+  if (!document.hidden) setStatsPause(true);
+}, STATS_PAUSE_REFRESH_MS);
 const LIST_LIMIT = 500;
 const ROUTE_PREVIEW_CACHE_LIMIT = 100;
 const VISITOR_CACHE_MS = 15000;
@@ -251,6 +275,36 @@ class ViUsage extends HTMLElement {
     this.visitorFitId = null;
   }
 
+  async forgetTrackedSessions() {
+    let sessionId = null;
+    let visitorId = null;
+    try {
+      sessionId = window.localStorage.getItem('vi_usage_session');
+      visitorId = window.localStorage.getItem('vi_usage_visitor');
+    } catch {
+      return;
+    }
+    if (!sessionId && !visitorId) return;
+    try {
+      const response = await fetch('/stats/forget', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId, visitor_id: visitorId }),
+        credentials: 'same-origin',
+      });
+      if (!response.ok) return;
+      try {
+        window.localStorage.removeItem('vi_usage_session');
+        window.localStorage.removeItem('vi_usage_visitor');
+        window.localStorage.removeItem('vi_usage_last_activity');
+      } catch {
+        // Stockage indisponible : rien de plus à nettoyer.
+      }
+    } catch {
+      // Le tableau de bord reste consultable même si le nettoyage échoue.
+    }
+  }
+
   connectedCallback() {
     const prefersDark = window.matchMedia
       && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -272,10 +326,12 @@ class ViUsage extends HTMLElement {
 
     this.render();
     this.initMap();
-    this.refresh();
-    this.refreshTraffic();
-    this.refreshRoutes();
-    this.refreshContributions();
+    this.forgetTrackedSessions().finally(() => {
+      this.refresh();
+      this.refreshTraffic();
+      this.refreshRoutes();
+      this.refreshContributions();
+    });
 
     this.onResize = () => {
       if (this.traffic) this.renderTraffic();

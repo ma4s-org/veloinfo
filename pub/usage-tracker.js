@@ -17,9 +17,14 @@
   const SESSION_KEY = 'vi_usage_session';
   const VISITOR_KEY = 'vi_usage_visitor';
   const LAST_ACTIVITY_KEY = 'vi_usage_last_activity';
+  const STATS_PAUSE_KEY = 'vi_usage_stats_pause';
+  const STATS_PAUSE_MAX_AGE_MS = 60000;
   const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
   const MAP_MOVE_INTERVAL_MS = 8000;
   const HEARTBEAT_MS = 60000;
+
+  const isStatsPath = (path) => path === '/stats' || path.startsWith('/stats/');
+  if (isStatsPath(window.location.pathname)) return;
 
   const randomId = () => {
     if (window.crypto?.randomUUID) return window.crypto.randomUUID();
@@ -45,6 +50,17 @@
         // Mode navigation privée ou stockage désactivé : on continue sans.
       }
     },
+  };
+
+  // Quand un onglet `/stats` est visible, on met en pause ce tracker pour que
+  // la carte laissée ouverte en arrière-plan ne continue pas à compter comme
+  // une session active pendant la consultation des statistiques.
+  const statsPauseActive = () => {
+    const stamp = Number.parseInt(
+      safeStorage.get(window.localStorage, STATS_PAUSE_KEY) || '0',
+      10,
+    );
+    return Number.isFinite(stamp) && Date.now() - stamp < STATS_PAUSE_MAX_AGE_MS;
   };
 
   const now = Date.now();
@@ -101,6 +117,7 @@
   });
 
   const send = (event, extra = {}) => {
+    if (statsPauseActive()) return;
     safeStorage.set(window.localStorage, LAST_ACTIVITY_KEY, String(Date.now()));
 
     const body = JSON.stringify(payloadFor(event, extra));
@@ -133,6 +150,7 @@
   });
 
   const sendRouteUpdate = (event, extra = {}) => {
+    if (statsPauseActive()) return;
     const body = JSON.stringify(routePayload(event, extra));
 
     if (navigator.sendBeacon) {
@@ -167,6 +185,7 @@
      * Les coordonnées sont arrondies à ~100 m avant l'envoi.
      */
     async routeRequest(data = {}) {
+      if (statsPauseActive()) return null;
       const payload = routePayload('request', {
         start_lat: roundCoord(data.startLat),
         start_lng: roundCoord(data.startLng),
