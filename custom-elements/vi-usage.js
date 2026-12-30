@@ -82,6 +82,20 @@ function describeClient(session) {
   return parts.length ? parts.join(' · ') : 'Appareil inconnu';
 }
 
+// Un compte connecté regroupe ses sessions même sur plusieurs navigateurs ;
+// sinon on retombe sur l'identifiant visiteur anonyme du navigateur.
+function sessionOwnerKey(session) {
+  if (!session) return null;
+  if (session.user_id) return `user:${session.user_id}`;
+  if (session.visitor_id) return `visitor:${session.visitor_id}`;
+  return null;
+}
+
+function sessionAccountLabel(session) {
+  if (!session?.user_id) return null;
+  return session.user_label || session.user_id.slice(0, 8);
+}
+
 function platformLabel(platform) {
   const labels = {
     ordinateur: 'Ordinateur',
@@ -222,6 +236,9 @@ function buildPopupHtml(session) {
         </span>
       </div>
       <div>${escapeHtml(describeClient(session))}</div>
+      ${sessionAccountLabel(session)
+        ? `<div class="usage-muted">Compte : ${escapeHtml(sessionAccountLabel(session))}</div>`
+        : ''}
       <div>${escapeHtml(formatDuration(session.duration_seconds))} · ${numberFormat.format(session.page_views)} page(s)</div>
       <div>${escapeHtml(sessionPlace(session))}</div>
       ${sourceLabel(session)
@@ -1913,16 +1930,16 @@ class ViUsage extends HTMLElement {
 
   findVisitorSession(id) {
     if (!id) return null;
-    const visitorId = this.selected?.visitor_id;
-    const cached = visitorId ? this.visitorSessions.get(visitorId) : null;
+    const ownerKey = sessionOwnerKey(this.selected);
+    const cached = ownerKey ? this.visitorSessions.get(ownerKey) : null;
     return cached?.sessions.find((session) => session.id === id)
       || this.sessions.find((session) => session.id === id)
       || null;
   }
 
   updateVisitorMapData() {
-    const visitorId = this.selected?.visitor_id || null;
-    const cached = visitorId ? this.visitorSessions.get(visitorId) : null;
+    const ownerKey = sessionOwnerKey(this.selected);
+    const cached = ownerKey ? this.visitorSessions.get(ownerKey) : null;
     const sessions = cached?.sessions || [];
     const selectedId = this.selected?.id;
     const features = sessions
@@ -1956,7 +1973,7 @@ class ViUsage extends HTMLElement {
 
     // Cadrer une seule fois sur l'ensemble des sessions du visiteur, sans
     // replacer la carte à chaque rafraîchissement.
-    if (this.visitorFitId !== visitorId && features.length > 1) {
+    if (this.visitorFitId !== ownerKey && features.length > 1) {
       const bounds = new maplibregl.LngLatBounds();
       features.forEach((feature) => bounds.extend(feature.geometry.coordinates));
       this.map.stop();
@@ -1966,10 +1983,10 @@ class ViUsage extends HTMLElement {
         maxZoom: 12,
         duration: 600,
       });
-      this.visitorFitId = visitorId;
-    } else if (this.visitorFitId !== visitorId) {
+      this.visitorFitId = ownerKey;
+    } else if (this.visitorFitId !== ownerKey) {
       // Une seule session : `selectSession` a déjà centré la carte dessus.
-      this.visitorFitId = visitorId;
+      this.visitorFitId = ownerKey;
     }
   }
 
@@ -2005,16 +2022,15 @@ class ViUsage extends HTMLElement {
         } else {
           // La session peut avoir été choisie dans les sessions du même
           // visiteur, hors de la fenêtre affichée : on la conserve.
-          const cached = this.selected.visitor_id
-            ? this.visitorSessions.get(this.selected.visitor_id)
-            : null;
+          const ownerKey = sessionOwnerKey(this.selected);
+          const cached = ownerKey ? this.visitorSessions.get(ownerKey) : null;
           const related = cached?.sessions.find(
             (session) => session.id === this.selected.id,
           );
           if (related) {
             this.selected = related;
             this.renderSessionDetail(related);
-          } else if (this.selected.visitor_id) {
+          } else if (ownerKey) {
             this.renderVisitorSessions(this.selected);
             this.loadVisitorSessions(this.selected);
           } else {
@@ -2794,6 +2810,9 @@ class ViUsage extends HTMLElement {
         <dd>${numberFormat.format(session.page_views)}</dd>
         <dt>Appareil</dt>
         <dd>${escapeHtml(describeClient(session))}</dd>
+        ${sessionAccountLabel(session)
+          ? `<dt>Compte</dt><dd>${escapeHtml(sessionAccountLabel(session))}</dd>`
+          : ''}
         <dt>Langue</dt>
         <dd>${escapeHtml(session.language || 'inconnue')}</dd>
         <dt>Lieu</dt>
@@ -2824,29 +2843,33 @@ class ViUsage extends HTMLElement {
     const container = this.querySelector('#usage-related');
     if (!container) return;
 
-    if (!session.visitor_id) {
+    const ownerKey = sessionOwnerKey(session);
+    if (!ownerKey) {
       container.hidden = false;
       container.innerHTML = '<div class="usage-related-empty">Visiteur non identifié : cette session provient d\'une page chargée avant l\'activation du suivi des visiteurs. Seules les sessions chargées après cette activation peuvent être regroupées.</div>';
       return;
     }
 
     container.hidden = false;
-    const cached = this.visitorSessions.get(session.visitor_id);
+    const cached = this.visitorSessions.get(ownerKey);
     if (!cached) {
       container.innerHTML = '<div class="usage-related-empty">Chargement des autres sessions…</div>';
       return;
     }
 
     const others = cached.sessions.filter((other) => other.id !== session.id);
+    const byAccount = Boolean(session.user_id);
     if (!others.length) {
-      container.innerHTML = '<div class="usage-related-empty">Aucune autre session pour ce visiteur.</div>';
+      container.innerHTML = byAccount
+        ? '<div class="usage-related-empty">Aucune autre session pour ce compte.</div>'
+        : '<div class="usage-related-empty">Aucune autre session pour ce visiteur.</div>';
       return;
     }
 
     const heading = document.createElement('div');
     heading.className = 'usage-related-head';
     heading.innerHTML = html`
-      <strong>Autres sessions de ce visiteur</strong>
+      <strong>${byAccount ? 'Autres sessions de ce compte' : 'Autres sessions de ce visiteur'}</strong>
       <span class="usage-muted">${numberFormat.format(others.length)}</span>
     `;
 
@@ -2868,14 +2891,14 @@ class ViUsage extends HTMLElement {
   }
 
   async loadVisitorSessions(session) {
-    const visitorId = session.visitor_id;
-    if (!visitorId) return;
+    const ownerKey = sessionOwnerKey(session);
+    if (!ownerKey) return;
 
-    const cached = this.visitorSessions.get(visitorId);
+    const cached = this.visitorSessions.get(ownerKey);
     if (cached && Date.now() - cached.at < VISITOR_CACHE_MS) return;
-    if (this.visitorRequests.has(visitorId)) return;
+    if (this.visitorRequests.has(ownerKey)) return;
 
-    this.visitorRequests.add(visitorId);
+    this.visitorRequests.add(ownerKey);
     try {
       const response = await fetch(
         `/stats/sessions/${encodeURIComponent(session.id)}/visitor`,
@@ -2889,16 +2912,16 @@ class ViUsage extends HTMLElement {
 
       const data = await response.json();
       const sessions = Array.isArray(data.sessions) ? data.sessions : [];
-      this.visitorSessions.set(visitorId, { at: Date.now(), sessions });
+      this.visitorSessions.set(ownerKey, { at: Date.now(), sessions });
 
-      if (this.selected?.visitor_id === visitorId) {
+      if (sessionOwnerKey(this.selected) === ownerKey) {
         this.renderVisitorSessions(this.selected);
         this.updateVisitorMapData();
       }
     } catch (error) {
       console.error('Usage: chargement des sessions du visiteur', error);
     } finally {
-      this.visitorRequests.delete(visitorId);
+      this.visitorRequests.delete(ownerKey);
     }
   }
 
@@ -2913,8 +2936,9 @@ class ViUsage extends HTMLElement {
       return;
     }
 
-    const cachedVisitor = session.visitor_id
-      ? this.visitorSessions.get(session.visitor_id)
+    const ownerKey = sessionOwnerKey(session);
+    const cachedVisitor = ownerKey
+      ? this.visitorSessions.get(ownerKey)
       : null;
     const visitorPointCount = (cachedVisitor?.sessions || [])
       .filter((other) => other.lat != null && other.lng != null)

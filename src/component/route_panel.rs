@@ -6,6 +6,7 @@ use axum::{
     http::{header, HeaderMap},
     response::Response,
 };
+use axum_extra::extract::cookie::CookieJar;
 use serde::Deserialize;
 use tokio::join;
 use uuid::Uuid;
@@ -50,6 +51,7 @@ pub struct RouteParams {
 pub async fn route(
     ws: WebSocketUpgrade,
     State(state): State<VeloinfoState>,
+    jar: CookieJar,
     headers: HeaderMap,
     Path((start_lng, start_lat, end_lng, end_lat)): Path<(f64, f64, f64, f64)>,
     route_params: Query<RouteParams>,
@@ -57,6 +59,7 @@ pub async fn route(
     // Les aperçus d'itinéraires calculés depuis `/stats` ne comptent pas comme
     // des demandes d'itinéraire utilisateur.
     let track_route = !usage::request_comes_from_stats(&headers);
+    let usage_user_id = usage::connected_user_id(&jar, &state.conn).await;
     ws.on_upgrade(async move |mut socket| {
         let allow_ferry = route_params.allow_ferry.unwrap_or(true);
         let state = state.clone();
@@ -83,6 +86,7 @@ pub async fn route(
                 &state.conn,
                 usage_route_id,
                 usage_session_id,
+                usage_user_id,
                 start_lat,
                 start_lng,
                 end_lat,

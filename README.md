@@ -198,21 +198,25 @@ Matomo n'est plus nécessaire : le suivi est intégré à l'application et le
 tableau de bord est disponible publiquement à `/stats`.
 
 Le navigateur envoie une activité à `/stats/track`. Le suivi reste volontairement
-minimal et sans donnée personnelle :
+minimal, anonyme pour les visiteurs non connectés :
 
 * identifiant de session aléatoire conservé dans `localStorage`, partagé entre
   les onglets du même navigateur ; une nouvelle session démarre après 30
   minutes d'inactivité ;
-* identifiant visiteur aléatoire, distinct de la session et également conservé
-  dans `localStorage`, pour relier les sessions successives du même navigateur.
-  Il ne correspond à aucun compte et ne contient aucune donnée personnelle ;
+* identifiant visiteur aléatoire, distinct de la session, conservé par le
+  serveur dans un cookie first-party `vi_visitor` (`HttpOnly`, un an) et
+  envoyé par le `localStorage` comme secours, pour relier les sessions
+  successives du même navigateur ;
+* si un utilisateur est connecté (compte Fédivers relié au cookie `uuid`, ou
+  compte Keycloak), la session est aussi rattachée à son identifiant de
+  compte, ce qui permet de regrouper ses sessions entre navigateurs ;
 * centre et zoom de la carte consultée, jamais la position GPS ;
 * page visitée, langue, taille d'écran et type d'appareil déduit du
   `User-Agent` (stocké sous forme de libellé, pas en clair).
 
-Ni l'adresse IP ni aucune donnée personnelle ne sont enregistrées. Le suivi est
-first-party et anonyme : il ne dépose pas de cookie publicitaire et n'utilise
-pas l'en-tête `Do Not Track`.
+Aucune adresse IP n'est enregistrée ; pour un visiteur non connecté, aucune
+donnée personnelle ne l'est non plus. Le suivi est first-party : il ne dépose
+pas de cookie publicitaire et n'utilise pas l'en-tête `Do Not Track`.
 
 Le tableau de bord `/stats` se rafraîchit toutes les 15 secondes. Il affiche la
 carte des dernières zones consultées, les sessions en direct (activité dans les
@@ -221,9 +225,9 @@ des plateformes (appareil, système d’exploitation et navigateur), un graphiqu
 du trafic par jour,
 semaine ou mois, ainsi que le détail de chaque
 session (durée, appareil, navigateur, langue, zone et référent). Le détail d'une
-session liste aussi les autres sessions du même visiteur anonyme et les affiche
-sur la carte (points orange), y compris celles qui sortent de la période
-sélectionnée. Les données sont exposées en JSON à `/stats/sessions` et conservées
+session liste aussi les autres sessions du même compte connecté, ou à défaut
+du même visiteur anonyme, et les affiche sur la carte (points orange), y compris
+celles qui sortent de la période sélectionnée. Les données sont exposées en JSON à `/stats/sessions` et conservées
 dans les tables `usage_session` et `usage_event`.
 
 Les itinéraires demandés sont listés dans le tableau de bord. Au survol d'une

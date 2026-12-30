@@ -2,9 +2,12 @@
 //
 // - La session est identifiée par un UUID aléatoire conservé dans
 //   localStorage : il est partagé entre les onglets du même navigateur.
-// - Un identifiant visiteur anonyme, distinct de la session et conservé dans
-//   localStorage, relie les sessions successives du même navigateur. Il ne
-//   contient aucune donnée personnelle et n'est jamais transmis à un tiers.
+// - Un identifiant visiteur anonyme, distinct de la session, relie les
+//   sessions successives du même navigateur. Le serveur le conserve dans un
+//   cookie first-party HttpOnly (`vi_visitor`) ; le localStorage sert de
+//   secours si le cookie est absent. Il n'est jamais transmis à un tiers.
+// - Si un utilisateur est connecté (Fédivers ou Keycloak), le serveur rattache
+//   aussi la session à son compte.
 // - Aucune adresse IP ni position GPS n'est envoyée. On transmet seulement le
 //   centre et le zoom de la carte consultée.
 // - Une nouvelle session démarre après 30 minutes d'inactivité.
