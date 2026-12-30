@@ -101,9 +101,10 @@ function sourceFor(group) {
 }
 
 export default class SnowRemovalPanel extends HTMLElement {
-    constructor(ids) {
+    constructor(ids, coords = null) {
         super();
         this.ids = ids || [];
+        this.coords = coords;
     }
 
     connectedCallback() {
@@ -123,6 +124,7 @@ export default class SnowRemovalPanel extends HTMLElement {
                         <img src="/pub/bars.svg" alt="Chargement" style="height: 1.5rem;">
                     </div>
                 </div>
+                <div id="snow_removal_snow" style="display: none; margin: 0 0.75rem 0.75rem; padding: 0.5rem 0.6rem; border: 1px solid var(--vi-border, #e5e7eb); border-radius: 0.5rem; background: var(--vi-surface-alt, rgba(148, 163, 184, 0.1));"></div>
                 <div style="display: flex; justify-content: center; padding: 0 0.75rem 0.75rem;">
                     <md-filled-button id="close_button">fermer</md-filled-button>
                 </div>
@@ -137,6 +139,47 @@ export default class SnowRemovalPanel extends HTMLElement {
         });
 
         this.load();
+        this.loadSnow();
+    }
+
+    async loadSnow() {
+        if (!this.coords) return;
+        const { lng, lat } = this.coords;
+        if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+
+        try {
+            const response = await fetch(`/point_panel_lng_lat/${lng}/${lat}`, {
+                credentials: "same-origin"
+            });
+            if (!response.ok) return;
+            const data = await response.json();
+            if (!this.isConnected) return;
+            this.renderSnow(data.snow);
+        } catch (error) {
+            console.error("Erreur en chargeant la neige au sol :", error);
+        }
+    }
+
+    renderSnow(snow) {
+        const snowElement = this.querySelector("#snow_removal_snow");
+        if (!snowElement) return;
+
+        if (snow && snow.quantity) {
+            snowElement.style.display = "block";
+            snowElement.innerHTML = html`
+                <div style="display: flex; align-items: center; gap: 0.35rem; font-size: small; font-weight: bold; line-height: 1.25;">
+                    <span style="flex-shrink: 0;">❄️</span>
+                    <span>Neige au sol : ${escapeHtml(snow.quantity)}</span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 0.125rem; margin-top: 0.25rem; font-size: small; line-height: 1.25;">
+                    <div><span style="color: var(--vi-text-muted, #6b7280);">Mesure :</span> ${escapeHtml(snow.measured_at)}</div>
+                    <div><span style="color: var(--vi-text-muted, #6b7280);">Source :</span> ${escapeHtml(snow.source)}</div>
+                </div>
+            `;
+        } else {
+            snowElement.style.display = "none";
+            snowElement.innerHTML = "";
+        }
     }
 
     async load() {

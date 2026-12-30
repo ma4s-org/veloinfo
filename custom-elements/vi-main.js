@@ -659,7 +659,7 @@ class ViMain extends HTMLElement {
     )];
     if (ids.length === 0) return false;
 
-    const panel = new SnowRemovalPanel(ids);
+    const panel = new SnowRemovalPanel(ids, event.lngLat);
     this.querySelector("#info").innerHTML = ``;
     this.querySelector("#info").appendChild(panel);
     return true;
