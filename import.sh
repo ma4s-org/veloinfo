@@ -204,6 +204,7 @@ CREATE MATERIALIZED VIEW import.name_query AS
 CREATE INDEX ON import.address_range USING GIN (tsvector);
 CREATE INDEX ON import.address_range USING GIST (geom);
 CREATE INDEX ON import.name_query USING GIN (tsvector);
+CREATE INDEX ON import.name_query USING GIN (tags);
 CREATE INDEX ON import.name_query USING GIST (geom);
 
 EOF

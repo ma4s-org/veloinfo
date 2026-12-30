@@ -24,3 +24,4 @@ pub mod sherbrooke;
 pub mod snow_on_ground;
 pub mod trois_rivieres;
 pub mod westmount;
+pub mod categories;
