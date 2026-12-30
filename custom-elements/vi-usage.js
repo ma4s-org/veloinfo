@@ -275,36 +275,6 @@ class ViUsage extends HTMLElement {
     this.visitorFitId = null;
   }
 
-  async forgetTrackedSessions() {
-    let sessionId = null;
-    let visitorId = null;
-    try {
-      sessionId = window.localStorage.getItem('vi_usage_session');
-      visitorId = window.localStorage.getItem('vi_usage_visitor');
-    } catch {
-      return;
-    }
-    if (!sessionId && !visitorId) return;
-    try {
-      const response = await fetch('/stats/forget', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sessionId, visitor_id: visitorId }),
-        credentials: 'same-origin',
-      });
-      if (!response.ok) return;
-      try {
-        window.localStorage.removeItem('vi_usage_session');
-        window.localStorage.removeItem('vi_usage_visitor');
-        window.localStorage.removeItem('vi_usage_last_activity');
-      } catch {
-        // Stockage indisponible : rien de plus à nettoyer.
-      }
-    } catch {
-      // Le tableau de bord reste consultable même si le nettoyage échoue.
-    }
-  }
-
   connectedCallback() {
     const prefersDark = window.matchMedia
       && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -326,12 +296,10 @@ class ViUsage extends HTMLElement {
 
     this.render();
     this.initMap();
-    this.forgetTrackedSessions().finally(() => {
-      this.refresh();
-      this.refreshTraffic();
-      this.refreshRoutes();
-      this.refreshContributions();
-    });
+    this.refresh();
+    this.refreshTraffic();
+    this.refreshRoutes();
+    this.refreshContributions();
 
     this.onResize = () => {
       if (this.traffic) this.renderTraffic();

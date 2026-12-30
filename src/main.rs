@@ -483,7 +483,6 @@ async fn main() {
         // Statistiques d'usage internes (remplace Matomo)
         .route("/stats", get(usage::usage_page))
         .route("/stats/track", post(usage::usage_track))
-        .route("/stats/forget", post(usage::usage_forget))
         .route("/stats/sessions", get(usage::usage_sessions))
         .route(
             "/stats/sessions/{id}/visitor",

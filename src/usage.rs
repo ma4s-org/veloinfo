@@ -242,12 +242,6 @@ pub struct UsageRouteTrack {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct UsageForget {
-    session_id: Option<String>,
-    visitor_id: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
 pub struct UsageTrack {
     session_id: String,
     visitor_id: Option<String>,
@@ -631,18 +625,13 @@ fn detect_client(user_agent: &str) -> (String, String, String) {
 pub async fn usage_track(
     State(state): State<VeloinfoState>,
     headers: HeaderMap,
-    jar: CookieJar,
     Json(payload): Json<UsageTrack>,
 ) -> StatusCode {
     // Les requêtes provenant de `/stats` (ou d'un ancien tracker encore en
     // cache sur cette page) ne comptent pas dans les statistiques de sessions.
+    // En revanche, les visites normales de la carte restent suivies, même
+    // depuis le navigateur de l'administrateur.
     if request_comes_from_stats(&headers) {
-        return StatusCode::NO_CONTENT;
-    }
-    // Le navigateur de l'administrateur qui consulte `/stats` ne doit pas
-    // apparaître dans ses propres sessions (ni depuis `/`, ni depuis un autre
-    // onglet laissé ouvert).
-    if is_usage_admin(&state, &jar).await {
         return StatusCode::NO_CONTENT;
     }
 
@@ -757,52 +746,6 @@ pub async fn usage_track(
     }
 
     StatusCode::NO_CONTENT
-}
-
-/// Efface les sessions du navigateur de l'administrateur courant.
-///
-/// Appelé par `/stats` à l'ouverture : les visites de l'administrateur ne
-/// doivent pas apparaître dans ses propres statistiques, y compris les
-/// sessions enregistrées avant la mise en place de l'exclusion.
-#[axum::debug_handler]
-pub async fn usage_forget(
-    State(state): State<VeloinfoState>,
-    jar: CookieJar,
-    Json(payload): Json<UsageForget>,
-) -> Result<StatusCode, StatusCode> {
-    if !is_usage_admin(&state, &jar).await {
-        return Err(StatusCode::UNAUTHORIZED);
-    }
-
-    let session_id = payload
-        .session_id
-        .as_deref()
-        .and_then(|value| Uuid::parse_str(value.trim()).ok());
-    let visitor_id = payload
-        .visitor_id
-        .as_deref()
-        .and_then(|value| Uuid::parse_str(value.trim()).ok());
-    if session_id.is_none() && visitor_id.is_none() {
-        return Ok(StatusCode::NO_CONTENT);
-    }
-
-    sqlx::query(
-        r#"
-        delete from usage_session
-        where ($1::uuid is not null and id = $1)
-           or ($2::uuid is not null and visitor_id = $2)
-        "#,
-    )
-    .bind(session_id)
-    .bind(visitor_id)
-    .execute(&state.conn)
-    .await
-    .map_err(|error| {
-        eprintln!("Usage: effacement des sessions admin: {:#}", error);
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
-
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Renvoie les sessions et les compteurs affichés sur `/stats`.
@@ -1189,12 +1132,11 @@ pub async fn record_route_request(
 pub async fn usage_route_track(
     State(state): State<VeloinfoState>,
     headers: HeaderMap,
-    jar: CookieJar,
     Json(payload): Json<UsageRouteTrack>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     // Les aperçus d'itinéraires affichés dans `/stats` ne sont pas des
     // demandes d'itinéraire utilisateur et ne doivent pas créer de session.
-    if request_comes_from_stats(&headers) || is_usage_admin(&state, &jar).await {
+    if request_comes_from_stats(&headers) {
         return Ok(Json(serde_json::json!({ "ok": true })));
     }
 
