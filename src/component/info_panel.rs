@@ -50,6 +50,46 @@ pub struct InfopanelContributionReply {
     replies: Vec<InfopanelContributionReply>,
 }
 
+impl InfopanelContributionReply {
+    /// Convertit récursivement les commentaires d'un signalement en réponses
+    /// sérialisables, avec leurs photos et leur arborescence.
+    pub fn from_comments(
+        replies: &[ReportComment],
+        photos: &HashMap<i32, Vec<PhotoView>>,
+    ) -> Vec<InfopanelContributionReply> {
+        replies
+            .iter()
+            .map(|reply| {
+                let reply_photos = photos.get(&reply.id).cloned().unwrap_or_default();
+                let photo_path_thumbnail = reply_photos
+                    .first()
+                    .map(|photo| photo.thumb_url.clone())
+                    .or_else(|| {
+                        reply
+                            .photo_path_thumbnail
+                            .as_deref()
+                            .and_then(crate::utils::image::photo_url)
+                    });
+                InfopanelContributionReply {
+                    id: reply.id,
+                    created_at: reply
+                        .created_at
+                        .with_timezone(&Montreal)
+                        .format_localized("%H:%M - %d %B", Locale::fr_CA)
+                        .to_string(),
+                    timeago: timeago::Formatter::with_language(French)
+                        .convert_chrono(reply.created_at, Local::now()),
+                    comment: reply.comment.clone(),
+                    user_name: reply.user_name.clone(),
+                    photo_path_thumbnail,
+                    photos: reply_photos,
+                    replies: Self::from_comments(&reply.replies, photos),
+                }
+            })
+            .collect()
+    }
+}
+
 impl InfopanelContribution {
     pub async fn get(
         lng1: f64,
@@ -92,36 +132,8 @@ impl InfopanelContribution {
                 }
             }
             
-            // Convertir Vec<ReportComment> en Vec<InfopanelContributionReply>
-            fn convert_replies(
-                replies: &[ReportComment],
-                photos: &HashMap<i32, Vec<PhotoView>>,
-            ) -> Vec<InfopanelContributionReply> {
-                replies.iter().map(|reply| {
-                    let reply_photos = photos.get(&reply.id).cloned().unwrap_or_default();
-                    let photo_path_thumbnail = reply_photos
-                        .first()
-                        .map(|photo| photo.thumb_url.clone())
-                        .or_else(|| {
-                            reply
-                                .photo_path_thumbnail
-                                .as_deref()
-                                .and_then(crate::utils::image::photo_url)
-                        });
-                    InfopanelContributionReply {
-                        id: reply.id,
-                        created_at: reply.created_at.with_timezone(&Montreal).format_localized("%H:%M - %d %B", Locale::fr_CA).to_string(),
-                        timeago: timeago::Formatter::with_language(French).convert_chrono(reply.created_at, Local::now()),
-                        comment: reply.comment.clone(),
-                        user_name: reply.user_name.clone(),
-                        photo_path_thumbnail,
-                        photos: reply_photos,
-                        replies: convert_replies(&reply.replies, photos),
-                    }
-                }).collect()
-            }
-            
-            let replies = convert_replies(&all_comments, &comment_photos);
+            let replies =
+                InfopanelContributionReply::from_comments(&all_comments, &comment_photos);
 
             InfopanelContribution {
                 id: comment_id,

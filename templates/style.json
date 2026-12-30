@@ -4147,7 +4147,7 @@
       "source": "report",
       "source-layer": "report_photo",
       "minzoom": 13,
-      "maxzoom": 22,
+      "maxzoom": 18,
       "filter": ["has", "photo_thumb"],
       "layout": {
         "icon-image": [
@@ -4166,6 +4166,66 @@
           18, 1.25,
           20, 2.5,
           22, 8.0
+        ],
+        "icon-anchor": "center",
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true
+      }
+    },
+    {
+      "id": "report_photo_single",
+      "type": "symbol",
+      "source": "report",
+      "source-layer": "report_photo",
+      "minzoom": 18,
+      "maxzoom": 22,
+      "filter": ["all", ["has", "photo_thumb"], ["<=", ["get", "photo_count"], 1]],
+      "layout": {
+        "icon-image": [
+          "concat",
+          "report-photo-",
+          ["to-string", ["get", "report_id"]],
+          "-",
+          ["to-string", ["get", "photo_count"]]
+        ],
+        "icon-size": [
+          "interpolate",
+          ["exponential", 2.5],
+          ["zoom"],
+          13, 0.45,
+          16, 0.75,
+          18, 1.25,
+          20, 2.5,
+          22, 8.0
+        ],
+        "icon-anchor": "center",
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true
+      }
+    },
+    {
+      "id": "report_photo_fan",
+      "type": "symbol",
+      "source": "report",
+      "source-layer": "report_photo",
+      "minzoom": 18,
+      "maxzoom": 22,
+      "filter": ["all", ["has", "photo_thumb"], [">", ["get", "photo_count"], 1]],
+      "layout": {
+        "icon-image": [
+          "concat",
+          "report-photo-fan-",
+          ["to-string", ["get", "report_id"]],
+          "-",
+          ["to-string", ["get", "photo_count"]]
+        ],
+        "icon-size": [
+          "interpolate",
+          ["exponential", 2.5],
+          ["zoom"],
+          18, 0.9,
+          20, 1.55,
+          22, 3.2
         ],
         "icon-anchor": "center",
         "icon-allow-overlap": true,

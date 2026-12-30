@@ -1,7 +1,11 @@
-use super::{info_panel::InfopanelContribution, score_selector::ScoreSelector};
+use super::{
+    info_panel::{InfopanelContribution, InfopanelContributionReply},
+    score_selector::ScoreSelector,
+};
 use crate::auth::get_user_id_from_jar;
 use crate::db::report::Report;
-use crate::db::report_photo;
+use crate::db::report_comment::ReportComment;
+use crate::db::report_photo::{self, PhotoView};
 use crate::db::cycleway::{Cycleway, Node};
 use crate::db::edge::Edge;
 use crate::db::user::User;
@@ -19,6 +23,7 @@ use geojson::JsonValue;
 use serde_json::json;
 use sqlx::types::chrono::Local;
 use sqlx::Row;
+use std::collections::HashMap;
 use std::env;
 use timeago;
 use timeago::languages::french::French;
@@ -315,10 +320,24 @@ async fn segment_panel_report_id(
     // TODO: Implémenter get_photo_by_geom
     let photo_ids = Vec::<i32>::new();
 
-    let photos = report_photo::get_for_report(id, conn)
+    let all_photos = report_photo::get_all_for_report(id, conn)
         .await
         .unwrap_or_default();
-    let photo_views = report_photo::views(&photos);
+    let mut photo_views: Vec<PhotoView> = Vec::new();
+    let mut comment_photos: HashMap<i32, Vec<PhotoView>> = HashMap::new();
+    for photo in all_photos {
+        match photo.comment_id {
+            None => photo_views.push(photo.view()),
+            Some(comment_id) => comment_photos
+                .entry(comment_id)
+                .or_default()
+                .push(photo.view()),
+        }
+    }
+    let all_comments = ReportComment::get_by_report_id(id, conn)
+        .await
+        .unwrap_or_default();
+    let replies = InfopanelContributionReply::from_comments(&all_comments, &comment_photos);
     let photo_path_thumbnail = photo_views
         .first()
         .map(|photo| photo.thumb_url.clone())
@@ -362,6 +381,7 @@ async fn segment_panel_report_id(
         "photo_ids": photo_ids,
         "photos": photo_views,
         "photo_path_thumbnail": photo_path_thumbnail,
+        "replies": replies,
         "enabled": score.enabled,
         "geom_json": geom_json,
         "fit_bounds": true,
@@ -603,6 +623,66 @@ pub async fn report_photo(
         }
     } else {
         bytes
+    };
+    Response::builder()
+        .header(header::CONTENT_TYPE, "image/png")
+        .header(header::CACHE_CONTROL, "public, max-age=86400")
+        .body(Body::from(bytes))
+        .unwrap()
+        .into_response()
+}
+
+/// Sert la vignette carte d'un signalement avec ses photos déployées en
+/// éventail (utilisée à fort zoom quand il y a plusieurs photos).
+pub async fn report_photo_fan(
+    State(state): State<VeloinfoState>,
+    Path(id): Path<i32>,
+) -> Response {
+    let photos = match report_photo::get_all_for_report(id, &state.conn).await {
+        Ok(photos) => photos,
+        Err(error) => {
+            eprintln!("Photos: lecture du signalement {} impossible: {:#}", id, error);
+            return (StatusCode::INTERNAL_SERVER_ERROR, "Erreur de base de données").into_response();
+        }
+    };
+    if photos.is_empty() {
+        return (StatusCode::NOT_FOUND, "Photo introuvable").into_response();
+    }
+
+    let mut cards = Vec::with_capacity(photos.len());
+    for photo in &photos {
+        match tokio::fs::read(crate::utils::image::image_path(&photo.map_filename)).await {
+            Ok(bytes) => cards.push(bytes),
+            Err(error) => {
+                eprintln!(
+                    "Photos: vignette carte {} introuvable: {:#}",
+                    photo.map_filename, error
+                );
+            }
+        }
+    }
+    if cards.is_empty() {
+        return (StatusCode::NOT_FOUND, "Photo introuvable").into_response();
+    }
+
+    let bytes = if cards.len() > 1 {
+        match tokio::task::spawn_blocking(move || {
+            crate::utils::image::compose_fan_map_icon(&cards)
+        })
+        .await
+        {
+            Ok(Ok(fan)) => fan,
+            Ok(Err(error)) => {
+                eprintln!("Photos: composition de l'éventail pour {} impossible: {:#}", id, error);
+                return (StatusCode::INTERNAL_SERVER_ERROR, "Erreur d'image").into_response();
+            }
+            Err(error) => {
+                eprintln!("Photos: composition interrompue pour {}: {:#}", id, error);
+                return (StatusCode::INTERNAL_SERVER_ERROR, "Erreur d'image").into_response();
+            }
+        }
+    } else {
+        cards.remove(0)
     };
     Response::builder()
         .header(header::CONTENT_TYPE, "image/png")

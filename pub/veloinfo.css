@@ -379,7 +379,8 @@ vi-photo-gallery {
 }
 
 infopanel-contribution .vi-photo-thumb,
-vi-info .vi-photo-thumb {
+vi-info .vi-photo-thumb,
+vi-report-panel .vi-photo-thumb {
     width: 3rem;
     height: 3rem;
 }

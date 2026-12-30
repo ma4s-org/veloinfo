@@ -318,13 +318,15 @@ class ViMain extends HTMLElement {
         await this._missingPhotoPromises.get(id);
         return;
       }
-      const match = /^report-photo-(\d+)-(\d+)$/.exec(id);
-      if (!match) return;
-      const reportId = match[1];
-      const photoCount = match[2];
+      const fanMatch = /^report-photo-fan-(\d+)-(\d+)$/.exec(id);
+      const match = fanMatch ? null : /^report-photo-(\d+)-(\d+)$/.exec(id);
+      if (!fanMatch && !match) return;
+      const url = fanMatch
+        ? `/report/photo/${fanMatch[1]}/fan?v=1&c=${fanMatch[2]}`
+        : `/report/photo/${match[1]}?v=3&c=${match[2]}`;
       const promise = (async () => {
         try {
-          const res = await this.map.loadImage(`/report/photo/${reportId}?v=3&c=${photoCount}`);
+          const res = await this.map.loadImage(url);
           if (!this.map.hasImage(id)) {
             this.map.addImage(id, res.data, { pixelRatio: 2 });
           }
@@ -623,7 +625,7 @@ class ViMain extends HTMLElement {
   async showReportDetails(event) {
     if (!this.map || !event.point) return false;
 
-    const layers = ["report_photo", "report_fill", "report"].filter(layer => {
+    const layers = ["report_photo_fan", "report_photo_single", "report_photo", "report_fill", "report"].filter(layer => {
       if (!this.map.getLayer(layer)) return false;
       return this.map.getLayoutProperty(layer, "visibility") !== "none";
     });

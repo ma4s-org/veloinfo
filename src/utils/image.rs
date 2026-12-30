@@ -546,6 +546,173 @@ pub fn compose_stacked_map_icon(base_icon_png: &[u8], count: u32) -> Result<Vec<
     Ok(output)
 }
 
+/// Échantillonne une vignette carte avec interpolation bilinéaire.
+/// Retourne une couleur RGBA prémultipliée.
+fn sample_card_bilinear(card: &RgbaImage, sx: f32, sy: f32) -> [f32; 4] {
+    let x0 = sx.floor() as i32;
+    let y0 = sy.floor() as i32;
+    let fx = sx - x0 as f32;
+    let fy = sy - y0 as f32;
+    let mut acc = [0.0f32; 4];
+    let samples = [
+        (0, 0, (1.0 - fx) * (1.0 - fy)),
+        (1, 0, fx * (1.0 - fy)),
+        (0, 1, (1.0 - fx) * fy),
+        (1, 1, fx * fy),
+    ];
+    for (ox, oy, weight) in samples {
+        if weight <= 0.0 {
+            continue;
+        }
+        let px = x0 + ox;
+        let py = y0 + oy;
+        if px < 0 || py < 0 || px >= card.width() as i32 || py >= card.height() as i32 {
+            continue;
+        }
+        let pixel = card.get_pixel(px as u32, py as u32);
+        let alpha = pixel[3] as f32 / 255.0;
+        acc[0] += (pixel[0] as f32 / 255.0) * alpha * weight;
+        acc[1] += (pixel[1] as f32 / 255.0) * alpha * weight;
+        acc[2] += (pixel[2] as f32 / 255.0) * alpha * weight;
+        acc[3] += alpha * weight;
+    }
+    acc
+}
+
+/// Compose l'éventail des vignettes carte d'un signalement ayant plusieurs
+/// photos : chaque photo est pivotée autour du point d'ancrage et répartie
+/// sur un arc pour que toutes restent visibles.
+pub fn compose_fan_map_icon(cards: &[Vec<u8>]) -> Result<Vec<u8>> {
+    if cards.is_empty() {
+        return Err(anyhow!("aucune vignette carte pour l'éventail"));
+    }
+    let decoded: Vec<RgbaImage> = cards
+        .iter()
+        .map(|bytes| {
+            Ok(image::load_from_memory(bytes)
+                .context("lecture d'une vignette carte de l'éventail")?
+                .to_rgba8())
+        })
+        .collect::<Result<Vec<_>>>()?;
+
+    let count = decoded.len();
+    let card_size = MAP_ICON_SIZE as f32;
+    let step_deg = 20.0f32;
+    let radius_cards = 2.4f32;
+    let center_index = (count as f32 - 1.0) / 2.0;
+
+    let mut placements = Vec::with_capacity(count);
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for (index, card) in decoded.iter().enumerate() {
+        let angle_deg = (index as f32 - center_index) * step_deg;
+        let angle = angle_deg.to_radians();
+        let center_x = radius_cards * angle.sin() * card_size;
+        // Léger arc vers le bas : la photo du centre est la plus haute.
+        let center_y = radius_cards * (1.0 - angle.cos()) * card_size;
+        let cos = angle.cos().abs();
+        let sin = angle.sin().abs();
+        let half_w = card.width() as f32 / 2.0;
+        let half_h = card.height() as f32 / 2.0;
+        let extent_x = half_w * cos + half_h * sin;
+        let extent_y = half_w * sin + half_h * cos;
+        min_x = min_x.min(center_x - extent_x);
+        max_x = max_x.max(center_x + extent_x);
+        min_y = min_y.min(center_y - extent_y);
+        max_y = max_y.max(center_y + extent_y);
+        placements.push((center_x, center_y, angle));
+    }
+
+    let padding = 2.0f32;
+    let width = ((max_x - min_x) + padding * 2.0).ceil().max(1.0) as u32;
+    let height = ((max_y - min_y) + padding * 2.0).ceil().max(1.0) as u32;
+    let shift_x = width as f32 / 2.0 - (min_x + max_x) / 2.0;
+    let shift_y = height as f32 / 2.0 - (min_y + max_y) / 2.0;
+
+    let mut canvas = vec![[0.0f32; 4]; (width * height) as usize];
+    // Dessine les cartes extérieures d'abord, la carte centrale au-dessus.
+    let mut order: Vec<usize> = (0..count).collect();
+    order.sort_by(|&a, &b| {
+        let da = (a as f32 - center_index).abs();
+        let db = (b as f32 - center_index).abs();
+        db.partial_cmp(&da).unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    for &index in &order {
+        let (center_x, center_y, angle) = placements[index];
+        let center_x = center_x + shift_x;
+        let center_y = center_y + shift_y;
+        let card = &decoded[index];
+        let cos = angle.cos();
+        let sin = angle.sin();
+        let half_w = card.width() as f32 / 2.0;
+        let half_h = card.height() as f32 / 2.0;
+        let extent_x = half_w * cos.abs() + half_h * sin.abs();
+        let extent_y = half_w * sin.abs() + half_h * cos.abs();
+        let x_start = (center_x - extent_x - 1.0).floor().max(0.0) as i32;
+        let x_end = (center_x + extent_x + 1.0).ceil().min(width as f32) as i32;
+        let y_start = (center_y - extent_y - 1.0).floor().max(0.0) as i32;
+        let y_end = (center_y + extent_y + 1.0).ceil().min(height as f32) as i32;
+
+        for y in y_start..y_end {
+            for x in x_start..x_end {
+                let dx = x as f32 + 0.5 - center_x;
+                let dy = y as f32 + 0.5 - center_y;
+                // Rotation inverse pour retrouver le pixel source.
+                let sx = cos * dx + sin * dy + half_w - 0.5;
+                let sy = -sin * dx + cos * dy + half_h - 0.5;
+                let sample = sample_card_bilinear(card, sx, sy);
+                if sample[3] <= 0.0 {
+                    continue;
+                }
+                let dst = &mut canvas[(y as u32 * width + x as u32) as usize];
+                let keep = 1.0 - sample[3];
+                dst[0] = sample[0] + dst[0] * keep;
+                dst[1] = sample[1] + dst[1] * keep;
+                dst[2] = sample[2] + dst[2] * keep;
+                dst[3] = sample[3] + dst[3] * keep;
+            }
+        }
+    }
+
+    let mut output_image = RgbaImage::new(width, height);
+    for (index, acc) in canvas.iter().enumerate() {
+        if acc[3] <= 0.0 {
+            continue;
+        }
+        let out = [
+            ((acc[0] / acc[3]).clamp(0.0, 1.0) * 255.0).round() as u8,
+            ((acc[1] / acc[3]).clamp(0.0, 1.0) * 255.0).round() as u8,
+            ((acc[2] / acc[3]).clamp(0.0, 1.0) * 255.0).round() as u8,
+            (acc[3].clamp(0.0, 1.0) * 255.0).round() as u8,
+        ];
+        let x = (index as u32 % width) as u32;
+        let y = (index as u32 / width) as u32;
+        output_image.put_pixel(x, y, Rgba(out));
+    }
+
+    // Limite l'encombrement de l'éventail lorsqu'il y a beaucoup de photos.
+    if count > 4 {
+        let scale = (4.0 / count as f32).sqrt();
+        let new_width = ((width as f32 * scale).round() as u32).max(1);
+        let new_height = ((height as f32 * scale).round() as u32).max(1);
+        output_image = image::imageops::resize(
+            &output_image,
+            new_width,
+            new_height,
+            image::imageops::FilterType::Lanczos3,
+        );
+    }
+
+    let mut output = Vec::new();
+    DynamicImage::ImageRgba8(output_image)
+        .write_to(&mut Cursor::new(&mut output), ImageFormat::Png)
+        .context("encodage PNG de l'éventail de photos")?;
+    Ok(output)
+}
+
 /// Décode et prépare les photos hors du thread asynchrone.
 pub async fn process_image_async(bytes: Vec<u8>) -> Result<ProcessedImage> {
     tokio::task::spawn_blocking(move || process_image(&bytes))
@@ -630,6 +797,21 @@ mod tests {
             x > 100 && y > 100 && p[0] > 150 && p[1] < 80 && p[2] < 80
         });
         assert!(has_badge);
+    }
+
+    #[test]
+    fn deploie_plusieurs_photos_en_eventail() {
+        let source = jpeg_fixture(400, 400);
+        let processed = process_image(&source).unwrap();
+        let fan = compose_fan_map_icon(&[processed.map.clone(), processed.map.clone()]).unwrap();
+        let image = image::load_from_memory(&fan).unwrap().to_rgba8();
+        assert!(image.width() > image.height());
+        assert!(image.width() > MAP_ICON_SIZE);
+        // Le fond reste transparent.
+        assert_eq!(image.get_pixel(0, 0)[3], 0);
+        // Au moins deux centres de cartes opaques distincts.
+        let opaque_pixels = image.enumerate_pixels().filter(|(_, _, p)| p[3] == 255).count();
+        assert!(opaque_pixels > (MAP_ICON_SIZE * MAP_ICON_SIZE) as usize);
     }
 
     #[test]

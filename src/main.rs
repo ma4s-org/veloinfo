@@ -21,6 +21,7 @@ use crate::component::segment_panel::get_user_name_endpoint;
 use crate::component::segment_panel::toggle_report;
 use crate::component::segment_panel::report_mvt;
 use crate::component::segment_panel::report_photo;
+use crate::component::segment_panel::report_photo_fan;
 use crate::component::segment_panel::report;
 use crate::component::segment_panel::report_reply_post;
 use crate::db::city_snow::city_snow;
@@ -483,6 +484,7 @@ async fn main() {
         // Tuiles vectorielles report
         .route("/report", get(report))
         .route("/report/photo/{id}", get(report_photo))
+        .route("/report/photo/{id}/fan", get(report_photo_fan))
         .route("/report/{z}/{x}/{y}", get(report_mvt))
         .route("/pub/service-worker.js", get(service_worker_js))
         .route("/health-check", get(|| async { "ok" }))
