@@ -29,7 +29,7 @@ pub struct QueryParams {
 }
 
 lazy_static! {
-    static ref ADDRESS_RE: Regex = Regex::new(r"(\d+) (.*)").unwrap();
+    static ref ADDRESS_RE: Regex = Regex::new(r"^\s*(\d+)(?:\s*,\s*|\s+)(.*)$").unwrap();
 }
 
 pub async fn post(

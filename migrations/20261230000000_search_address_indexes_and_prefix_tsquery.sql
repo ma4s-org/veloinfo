@@ -116,6 +116,16 @@ as $$
             SELECT a.abbr, false
             FROM aliases a
             WHERE a.expansion = tp.part AND length(a.abbr) >= 2
+            UNION
+            SELECT (mm.m[1] || f.suffix)::text, false
+            FROM (SELECT regexp_match(tp.part, '^([0-9]+)(ere|re|er|e|eme)$') AS m) mm
+            CROSS JOIN (VALUES ('re'), ('er'), ('e'), ('ere'), ('eme')) AS f(suffix)
+            WHERE mm.m IS NOT NULL
+              AND (
+                  f.suffix = 'e'
+                  OR (mm.m[1] = '1' AND f.suffix IN ('re', 'er', 'ere'))
+                  OR (mm.m[1] <> '1' AND f.suffix = 'eme')
+              )
         ) alts
     ),
     -- Mot simple : préfixe, ou forme exacte si c'est une abréviation connue.

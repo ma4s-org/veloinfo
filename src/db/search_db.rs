@@ -105,7 +105,7 @@ pub async fn get_with_adress(
                       (ar.start <= $2 AND ar."end" >= $2)
                       OR (ar.start >= $2 AND ar."end" <= $2)
                   )
-                  AND ar.odd_even = $3
+                  AND (ar.odd_even = $3 OR ar.odd_even IN ('all', 'even; odd'))
             ),
             dedup AS (
                 SELECT DISTINCT ON (c.name) c.name, c.geom
