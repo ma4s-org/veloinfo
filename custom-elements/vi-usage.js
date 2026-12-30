@@ -2546,12 +2546,16 @@ class ViUsage extends HTMLElement {
       const sameCity = route.start_city
         && route.start_city === route.end_city;
       const start = routePlace(
-        sameCity && route.start_place ? route.start_place : route.start_city,
+        sameCity && route.start_place
+          ? `${route.start_place}, ${route.start_city}`
+          : route.start_city,
         route.start_lat,
         route.start_lng,
       );
       const end = routePlace(
-        sameCity && route.end_place ? route.end_place : route.end_city,
+        sameCity && route.end_place
+          ? `${route.end_place}, ${route.end_city}`
+          : route.end_city,
         route.end_lat,
         route.end_lng,
       );
