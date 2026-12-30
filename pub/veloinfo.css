@@ -346,3 +346,179 @@ h3 {
 .bg-red-700 {
     background-color: rgb(185 28 28);
 }
+
+/* Galerie de photos des signalements */
+vi-photo-gallery {
+    display: block;
+}
+
+.vi-photo-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    align-items: center;
+}
+
+.vi-photo-thumb {
+    padding: 0;
+    border: 1px solid var(--vi-border, #e5e7eb);
+    border-radius: 0.375rem;
+    overflow: hidden;
+    background: var(--vi-surface-2, #f3f4f6);
+    cursor: zoom-in;
+    width: 5rem;
+    height: 5rem;
+    flex: 0 0 auto;
+}
+
+.vi-photo-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+infopanel-contribution .vi-photo-thumb,
+vi-info .vi-photo-thumb {
+    width: 3rem;
+    height: 3rem;
+}
+
+.vi-photo-count {
+    font-size: x-small;
+    color: var(--vi-text-muted, #6b7280);
+}
+
+.vi-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(0, 0, 0, 0.88);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2.5rem 0.5rem;
+}
+
+.vi-lightbox-image {
+    max-width: 94vw;
+    max-height: 90vh;
+    object-fit: contain;
+    border-radius: 0.25rem;
+}
+
+.vi-lightbox-close,
+.vi-lightbox-nav {
+    position: absolute;
+    border: none;
+    background: rgba(255, 255, 255, 0.85);
+    color: #111827;
+    border-radius: 50%;
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.vi-lightbox-close {
+    top: 0.75rem;
+    right: 0.75rem;
+}
+
+.vi-lightbox-nav {
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+.vi-lightbox-prev {
+    left: 0.75rem;
+}
+
+.vi-lightbox-next {
+    right: 0.75rem;
+}
+
+.vi-lightbox-nav:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.vi-lightbox-counter {
+    position: absolute;
+    bottom: 0.75rem;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #ffffff;
+    font-size: small;
+}
+
+/* Sélecteur de photos des formulaires */
+.vi-photo-picker {
+    margin: 0.25rem 0;
+}
+
+.vi-photo-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.75rem;
+    border: 1px dashed var(--vi-border, #9ca3af);
+    border-radius: 0.5rem;
+    background: var(--vi-surface-2, #f9fafb);
+    color: var(--vi-text, #1f2937);
+    font-size: small;
+    cursor: pointer;
+}
+
+.vi-photo-add:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.vi-photo-add-count {
+    color: var(--vi-text-muted, #6b7280);
+}
+
+.vi-photo-previews {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.vi-photo-preview {
+    position: relative;
+    width: 5rem;
+    height: 5rem;
+    border-radius: 0.375rem;
+    overflow: hidden;
+    border: 1px solid var(--vi-border, #e5e7eb);
+    background: var(--vi-surface-2, #f3f4f6);
+}
+
+.vi-photo-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.vi-photo-remove {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.2rem;
+    width: 1.4rem;
+    height: 1.4rem;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(17, 24, 39, 0.75);
+    color: #ffffff;
+    font-size: 0.75rem;
+    line-height: 1;
+    cursor: pointer;
+}

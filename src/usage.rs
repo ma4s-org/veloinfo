@@ -1781,15 +1781,19 @@ pub async fn usage_contributions(
         r#"
         with report_stats as (
             select (count(*))::bigint as reports,
-                   (count(*) filter (where photo_path_thumbnail is not null))::bigint
-                       as photos
+                   (count(*) filter (where exists (
+                       select 1 from report_photo p
+                       where p.report_id = report.id and p.comment_id is null
+                   )))::bigint as photos
             from report
             where created_at > coalesce($1::timestamptz, 'epoch'::timestamptz)
         ),
         comment_stats as (
             select (count(*))::bigint as comments,
-                   (count(*) filter (where photo_path_thumbnail is not null))::bigint
-                       as photos
+                   (count(*) filter (where exists (
+                       select 1 from report_photo p
+                       where p.comment_id = report_comment.id
+                   )))::bigint as photos
             from report_comment
             where created_at > coalesce($1::timestamptz, 'epoch'::timestamptz)
         ),
@@ -1870,7 +1874,11 @@ pub async fn usage_contributions(
                    ST_X(ST_Centroid(ST_Transform(r.geom, 4326))) as lng,
                    ST_Y(ST_Centroid(ST_Transform(r.geom, 4326))) as lat,
                    null::text as comment,
-                   r.photo_path_thumbnail,
+                   (select p.thumb_filename
+                    from report_photo p
+                    where p.report_id = r.id and p.comment_id is null
+                    order by p.position, p.id
+                    limit 1) as photo_path_thumbnail,
                    r.id as report_id,
                    array_to_string(r.name, ' · ') as label
             from report r
@@ -1889,7 +1897,11 @@ pub async fn usage_contributions(
                    ST_X(ST_Centroid(ST_Transform(r.geom, 4326))) as lng,
                    ST_Y(ST_Centroid(ST_Transform(r.geom, 4326))) as lat,
                    left(rc.comment, 300) as comment,
-                   rc.photo_path_thumbnail,
+                   (select p.thumb_filename
+                    from report_photo p
+                    where p.comment_id = rc.id
+                    order by p.position, p.id
+                    limit 1) as photo_path_thumbnail,
                    rc.report_id,
                    array_to_string(r.name, ' · ') as label
             from report_comment rc

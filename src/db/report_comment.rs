@@ -79,20 +79,6 @@ impl ReportComment {
         Ok(replies)
     }
 
-    pub async fn update_photo_thumbnail(
-        id: i32,
-        photo_path_thumbnail: &str,
-        conn: &sqlx::Pool<sqlx::Postgres>,
-    ) -> Result<(), sqlx::Error> {
-        sqlx::query(
-            r#"UPDATE report_comment SET photo_path_thumbnail = $1 WHERE id = $2"#,
-        )
-        .bind(photo_path_thumbnail)
-        .bind(id)
-        .execute(conn)
-        .await?;
-        Ok(())
-    }
 }
 
 fn build_hierarchy(comments: &[ReportComment], parent_id: Option<i32>) -> Vec<ReportComment> {

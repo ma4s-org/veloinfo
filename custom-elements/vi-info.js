@@ -1,6 +1,30 @@
 import { getViMain } from '/custom-elements/vi-context.js';
 import { showReplyForm } from '/custom-elements/vi-reply-form.js';
+import '/custom-elements/vi-photo-gallery.js';
 let html = String.raw;
+
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+}
+
+function photosFor(item) {
+    if (Array.isArray(item.photos) && item.photos.length > 0) return item.photos;
+    if (item.photo_path_thumbnail && item.photo_path_thumbnail !== "null") {
+        return [{ url: item.photo_path_thumbnail, thumb_url: item.photo_path_thumbnail }];
+    }
+    return [];
+}
+
+function galleryAttribute(item) {
+    const photos = photosFor(item);
+    if (photos.length === 0) return "";
+    return `photos="${escapeHtml(JSON.stringify(photos))}"`;
+}
 
 // Fonction récursive pour afficher les réponses avec indentation progressive
 function renderReplies(replies, report_id, depth, parentId) {
@@ -15,9 +39,9 @@ function renderReplies(replies, report_id, depth, parentId) {
                     <span style="font-weight: bold;">${reply.user_name || 'Anonyme'}</span>
                     <span style="margin-left: 0.5rem;">${reply.timeago}</span>
                 </div>
-                <div style="margin-top: 0.25rem; font-size: small; display: flex; flex-direction: row; align-items: center;">
-                    ${reply.photo_path_thumbnail && reply.photo_path_thumbnail !== "null" ? `<img style="width: 2rem; height: 2rem; margin: 0 0.5rem; border-radius: 0.125rem;" src="${reply.photo_path_thumbnail}" alt="photo">` : ''}
+                <div style="margin-top: 0.25rem; font-size: small;">
                     <div>${reply.comment}</div>
+                    ${photosFor(reply).length > 0 ? `<vi-photo-gallery ${galleryAttribute(reply)} style="margin-top: 0.25rem;"></vi-photo-gallery>` : ''}
                 </div>
             </div>
             <md-icon-button id="reply_${report_id}_${reply.id}" style="--md-icon-button-icon-size: 1.25rem;">
@@ -67,7 +91,8 @@ export default class ViInfo extends HTMLElement {
                   created_at="${contribution.created_at}"
                   timeago="${contribution.timeago}"
                   name="${contribution.name}"
-                  photo_path_thumbnail="${contribution.photo_path_thumbnail}"
+                  photo_path_thumbnail="${contribution.photo_path_thumbnail || ''}"
+                  photos="${escapeHtml(JSON.stringify(contribution.photos || []))}"
                   report_id="${contribution.report_id}"
                   score="${contribution.score_circle.score}"
                   user_name="${contribution.user_name}"

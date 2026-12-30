@@ -101,8 +101,22 @@ const COMMENT_FEDERATION_SELECT: &str = r#"
         p.ap_id AS parent_ap_id,
         p.ap_remote_actor_id AS parent_remote_actor_id,
         CASE
-            WHEN rc.parent_comment_id IS NULL THEN rp.photo_path_thumbnail
-            ELSE rc.photo_path_thumbnail
+            WHEN rc.parent_comment_id IS NULL THEN COALESCE(
+                (SELECT p.thumb_filename
+                 FROM report_photo p
+                 WHERE p.report_id = rc.report_id AND p.comment_id IS NULL
+                 ORDER BY p.position, p.id
+                 LIMIT 1),
+                rp.photo_path_thumbnail
+            )
+            ELSE COALESCE(
+                (SELECT p.thumb_filename
+                 FROM report_photo p
+                 WHERE p.comment_id = rc.id
+                 ORDER BY p.position, p.id
+                 LIMIT 1),
+                rc.photo_path_thumbnail
+            )
         END AS photo_path_thumbnail
     FROM report_comment rc
     LEFT JOIN report_comment p ON p.id = rc.parent_comment_id

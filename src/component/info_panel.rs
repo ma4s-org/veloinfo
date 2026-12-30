@@ -1,6 +1,7 @@
 use super::score_circle::ScoreCircle;
 use crate::db::report::Report;
 use crate::db::report_comment::ReportComment;
+use crate::db::report_photo::{self, PhotoView};
 use crate::db::user::User;
 use crate::VeloinfoState;
 use axum::extract::{Path, State};
@@ -11,6 +12,7 @@ use futures::future::join_all;
 use serde::Serialize;
 use sqlx::types::chrono::Local;
 use sqlx::Postgres;
+use std::collections::HashMap;
 use timeago;
 use timeago::languages::french::French;
 
@@ -30,6 +32,7 @@ pub struct InfopanelContribution {
     comment: String,
     report_id: i32,
     photo_path_thumbnail: Option<String>,
+    photos: Vec<PhotoView>,
     user_name: String,
     enabled: bool,
     replies: Vec<InfopanelContributionReply>,
@@ -43,6 +46,7 @@ pub struct InfopanelContributionReply {
     comment: String,
     user_name: String,
     photo_path_thumbnail: Option<String>,
+    photos: Vec<PhotoView>,
     replies: Vec<InfopanelContributionReply>,
 }
 
@@ -71,21 +75,53 @@ impl InfopanelContribution {
             
             // Fetch all comments and build hierarchy
             let all_comments = ReportComment::get_by_report_id(score.id, conn).await.unwrap_or_default();
+
+            // Photos du signalement et de ses réponses, regroupées par cible.
+            let mut report_photos: Vec<PhotoView> = Vec::new();
+            let mut comment_photos: HashMap<i32, Vec<PhotoView>> = HashMap::new();
+            for photo in report_photo::get_all_for_report(score.id, conn)
+                .await
+                .unwrap_or_default()
+            {
+                match photo.comment_id {
+                    None => report_photos.push(photo.view()),
+                    Some(comment_id) => comment_photos
+                        .entry(comment_id)
+                        .or_default()
+                        .push(photo.view()),
+                }
+            }
             
             // Convertir Vec<ReportComment> en Vec<InfopanelContributionReply>
-            fn convert_replies(replies: &[ReportComment]) -> Vec<InfopanelContributionReply> {
-                replies.iter().map(|reply| InfopanelContributionReply {
-                    id: reply.id,
-                    created_at: reply.created_at.with_timezone(&Montreal).format_localized("%H:%M - %d %B", Locale::fr_CA).to_string(),
-                    timeago: timeago::Formatter::with_language(French).convert_chrono(reply.created_at, Local::now()),
-                    comment: reply.comment.clone(),
-                    user_name: reply.user_name.clone(),
-                    photo_path_thumbnail: reply.photo_path_thumbnail.as_ref().map(|p| format!("/images/{}", p)),
-                    replies: convert_replies(&reply.replies),
+            fn convert_replies(
+                replies: &[ReportComment],
+                photos: &HashMap<i32, Vec<PhotoView>>,
+            ) -> Vec<InfopanelContributionReply> {
+                replies.iter().map(|reply| {
+                    let reply_photos = photos.get(&reply.id).cloned().unwrap_or_default();
+                    let photo_path_thumbnail = reply_photos
+                        .first()
+                        .map(|photo| photo.thumb_url.clone())
+                        .or_else(|| {
+                            reply
+                                .photo_path_thumbnail
+                                .as_deref()
+                                .and_then(crate::utils::image::photo_url)
+                        });
+                    InfopanelContributionReply {
+                        id: reply.id,
+                        created_at: reply.created_at.with_timezone(&Montreal).format_localized("%H:%M - %d %B", Locale::fr_CA).to_string(),
+                        timeago: timeago::Formatter::with_language(French).convert_chrono(reply.created_at, Local::now()),
+                        comment: reply.comment.clone(),
+                        user_name: reply.user_name.clone(),
+                        photo_path_thumbnail,
+                        photos: reply_photos,
+                        replies: convert_replies(&reply.replies, photos),
+                    }
                 }).collect()
             }
             
-            let replies = convert_replies(&all_comments);
+            let replies = convert_replies(&all_comments, &comment_photos);
 
             InfopanelContribution {
                 id: comment_id,
@@ -100,7 +136,16 @@ impl InfopanelContribution {
                 name: get_name(&score.name).await,
                 comment: comment,
                 report_id: score.id,
-                photo_path_thumbnail: score.photo_path_thumbnail.clone(),
+                photo_path_thumbnail: report_photos
+                    .first()
+                    .map(|photo| photo.thumb_url.clone())
+                    .or_else(|| {
+                        score
+                            .photo_path_thumbnail
+                            .as_deref()
+                            .and_then(crate::utils::image::photo_url)
+                    }),
+                photos: report_photos,
                 user_name: match score.user_id {
                     Some(user_id) => match User::get(&user_id, conn).await {
                         Some(user) => user.name,

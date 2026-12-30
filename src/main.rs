@@ -20,6 +20,7 @@ use crate::component::segment_panel::select_report_id;
 use crate::component::segment_panel::get_user_name_endpoint;
 use crate::component::segment_panel::toggle_report;
 use crate::component::segment_panel::report_mvt;
+use crate::component::segment_panel::report_photo;
 use crate::component::segment_panel::report;
 use crate::component::segment_panel::report_reply_post;
 use crate::db::city_snow::city_snow;
@@ -231,6 +232,12 @@ async fn main() {
         snow_on_ground::fetch_snow_on_ground_data(&conn).await;
         return;
     }
+
+    // Génère les vignettes carte manquantes des photos migrées.
+    let conn_photos = conn.clone();
+    tokio::spawn(async move {
+        db::report_photo::ensure_map_thumbnails(&conn_photos).await;
+    });
 
     // Livraison des activités ActivityPub en arrière-plan
     tokio::spawn(activity_pub::run_delivery_worker(conn.clone()));
@@ -475,6 +482,7 @@ async fn main() {
         .route("/martin/{*path}", get(martin_proxy)) // Proxy pour le serveur de tuiles Martin
         // Tuiles vectorielles report
         .route("/report", get(report))
+        .route("/report/photo/{id}", get(report_photo))
         .route("/report/{z}/{x}/{y}", get(report_mvt))
         .route("/pub/service-worker.js", get(service_worker_js))
         .route("/health-check", get(|| async { "ok" }))
@@ -533,7 +541,7 @@ async fn main() {
         .with_state(state)
         .layer(middleware::from_fn(revalidate_static_assets))
         .layer(TraceLayer::new_for_http())
-        .layer(DefaultBodyLimit::max(1024 * 1024 * 10)); // Limite de 10Mo pour l'upload d'images
+        .layer(DefaultBodyLimit::max(1024 * 1024 * 50)); // Limite de 50Mo pour l'upload multi-photos
 
     // Lancement du serveur sur le port 3000
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();

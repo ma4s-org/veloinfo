@@ -40,8 +40,11 @@ impl Report {
                         r.name,
                         r.score, 
                         r.created_at, 
-                        r.photo_path, 
-                        r.photo_path_thumbnail,
+                        (SELECT p.thumb_filename
+                         FROM report_photo p
+                         WHERE p.report_id = r.id AND p.comment_id IS NULL
+                         ORDER BY p.position, p.id
+                         LIMIT 1) AS photo_path_thumbnail,
                         ST_AsText(ST_Transform(geom, 4326)) as geom,
                         r.user_id,
                         r.enabled
@@ -71,8 +74,11 @@ impl Report {
                       ST_AsText(ST_Transform(geom, 4326)) as geom,
                       score, 
                       created_at, 
-                      photo_path, 
-                      photo_path_thumbnail,
+                      (SELECT p.thumb_filename
+                       FROM report_photo p
+                       WHERE p.report_id = report.id AND p.comment_id IS NULL
+                       ORDER BY p.position, p.id
+                       LIMIT 1) AS photo_path_thumbnail,
                       user_id,
                       enabled
                from report
@@ -104,12 +110,15 @@ impl Report {
                       ST_AsText(ST_Transform(geom, 4326)) as geom,
                       score, 
                       created_at, 
-                      photo_path, 
-                      photo_path_thumbnail,
+                      (SELECT p.thumb_filename
+                       FROM report_photo p
+                       WHERE p.report_id = r.id AND p.comment_id IS NULL
+                       ORDER BY p.position, p.id
+                       LIMIT 1) AS photo_path_thumbnail,
                       user_id,
                       enabled
                from report r
-               where id = $1"#,
+               where r.id = $1"#,
         )
         .bind(id)
         .fetch_one(conn)
@@ -147,8 +156,11 @@ impl Report {
                     ST_AsText(ST_Transform(r.geom, 4326)) as geom, 
                     score, 
                     created_at, 
-                    photo_path, 
-                    photo_path_thumbnail,
+                    (SELECT p.thumb_filename
+                     FROM report_photo p
+                     WHERE p.report_id = r.id AND p.comment_id IS NULL
+                     ORDER BY p.position, p.id
+                     LIMIT 1) AS photo_path_thumbnail,
                     user_id,
                     enabled
                from report r
@@ -168,7 +180,7 @@ impl Report {
             r#"select id
                from report
                where ST_Intersects(geom, ST_GeomFromText($1, 4326))
-               and photo_path_thumbnail is not null
+               and exists (select 1 from report_photo p where p.report_id = report.id and p.comment_id is null)
                order by created_at desc"#,
         )
         .bind(geom_wkt)
@@ -243,26 +255,6 @@ impl Report {
         .get(0);
 
         Ok(id)
-    }
-
-    pub async fn update_photo_paths(
-        id: i32,
-        photo_path: &Option<String>,
-        photo_path_thumbnail: &Option<String>,
-        conn: &sqlx::Pool<Postgres>,
-    ) -> Result<(), sqlx::Error> {
-        sqlx::query(
-            r#"UPDATE report
-               SET photo_path = $1,
-                   photo_path_thumbnail = $2
-               WHERE id = $3"#,
-        )
-        .bind(photo_path)
-        .bind(photo_path_thumbnail)
-        .bind(id)
-        .execute(conn)
-        .await?;
-        Ok(())
     }
 
     pub async fn set_enabled(

@@ -1,4 +1,5 @@
-import ViPhotoScroll from "./vi-photo-scroll.js";
+import PhotoPicker from "./vi-photo-picker.js";
+import { normalizePhotos } from "./vi-photo-gallery.js";
 import { getViMain } from '/custom-elements/vi-context.js';
 import ViInfo from "./vi-info.js";
 import { showReplyForm } from '/custom-elements/vi-reply-form.js';
@@ -32,9 +33,7 @@ class SegmentPanel extends HTMLElement {
     }
 
     render(data) {
-        let photo_ids = data.photo_ids;
         let html = String.raw;
-        let photos = '';
 
         let inner = html`
             <form>
@@ -46,11 +45,7 @@ class SegmentPanel extends HTMLElement {
                 <input type="hidden" name="geom_json" value='${data.geom_json || ""}'>
                 <input type="text" name="user_name" style="border: 2px solid; border-color: var(--vi-border, #80808099);" placeholder="Nom" value="${data.user_name}">
                 <textarea rows="4" cols="50" name="comment" style="border: 2px solid; border-color: var(--vi-border, #80808099);" placeholder="Commentaire"></textarea>
-                <div style="margin: 0.5rem; display: flex; align-items: center;">
-                    <span class="material-icons" id="photo_icon" style="font-size: 1.5rem; cursor: pointer;">add_a_photo</span>
-                    <span id="photo_label" style="font-size: small; color: var(--vi-text-muted, #6b7280); margin-left: 0.5rem;">Choisissez une photo</span>
-                </div>
-                <input type="file" id="photo" name="photo" accept="image/*" style="display: none;">
+                <div id="photo_picker" style="margin: 0.5rem;"></div>
                 <md-dialog id="photo_source_dialog">
                     <div slot="headline">Ajouter une photo</div>
                     <div slot="actions" style="display: flex; gap: 8px; justify-content: center;">
@@ -70,31 +65,12 @@ class SegmentPanel extends HTMLElement {
                 <img id="spinner" style="z-index: 30; bottom: 2rem; margin-left: auto; margin-right: auto; left: 0; right: 0; display: none;" src="/pub/bars.svg" />
                 <div  style="padding: 0.5rem; margin: 0.25rem;">
                     ${inner}
-                    <div style="display: flex; flex-direction: row; overflow: auto;">
-                        ${data.photo_ids.map(photo_id => /*html*/`
-                            <img id="${photo_id}" class="photo-thumbnail" style="height: 6rem; cursor: pointer;"
-                                    src="/images/${photo_id}_thumbnail.jpeg" alt="photo">
-                        `).join('')}
-                    </div>
-                    <div id="photo_scroll"></div>
                 </div>
             </div>
         `;
         this.innerHTML = innerHTML;
 
         let that = this;
-
-        this.querySelectorAll('.photo-thumbnail').forEach(img => {
-            img.addEventListener('click', async (event) => {
-                let photo_id = event.target.id;
-                let response = await fetch(`/photo_scroll/${photo_id}/${data.way_ids}`);
-                let photoScrollData = await response.json();
-                let photoScroll = new ViPhotoScroll(photoScrollData);
-                document.querySelector('#photo_scroll_inner')?.remove();
-                this.querySelector('#photo_scroll').innerHTML = '';
-                this.querySelector('#photo_scroll').appendChild(photoScroll);
-            });
-        });
 
         this.querySelector('#save')?.addEventListener('click', async (event) => {
             that.querySelector('#save').disabled = true;
@@ -103,9 +79,11 @@ class SegmentPanel extends HTMLElement {
             Promise.all(
                 cacheNames.map(name => caches.delete(name))
             );
+            const formData = new FormData(this.querySelector('form'));
+            await photoPicker.appendTo(formData);
             await fetch('/segment_panel', {
                 method: 'POST',
-                body: new FormData(this.querySelector('form'))
+                body: formData
             });
             event.preventDefault();
             // Nettoyer la géométrie locale de la carte (layers et sources "selected")
@@ -132,40 +110,30 @@ class SegmentPanel extends HTMLElement {
             event.preventDefault();
         });
 
-        // Bouton photo : menu de choix entre caméra et fichier sur mobile
-        // Firefox propose nativement le choix caméra/fichiers avec accept="image/*" seul,
-        // les autres navigateurs (Chrome, Safari) nécessitent un dialogue personnalisé.
-        const photoIcon = this.querySelector('#photo_icon');
+        // Sélecteur de photos multiples avec aperçus.
+        // Firefox propose nativement le choix caméra/fichiers avec accept="image/*",
+        // les autres navigateurs mobiles (Chrome, Safari) nécessitent un dialogue
+        // personnalisé pour séparer appareil photo et fichiers.
+        const photoPicker = new PhotoPicker(this.querySelector('#photo_picker'), {
+            max: 8,
+            fieldName: 'photos',
+        });
+        this._photoPicker = photoPicker;
         const photoDialog = this.querySelector('#photo_source_dialog');
-        const photoInput = this.querySelector('#photo');
         const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
         const isFirefox = /firefox/i.test(navigator.userAgent);
         const needDialog = isMobile && !isFirefox;
 
-        const updatePhotoLabel = (e) => {
-            const file = e.target.files?.[0];
-            const label = this.querySelector('#photo_label');
-            if (label && file) label.textContent = file.name;
-        };
-        photoInput?.addEventListener('change', updatePhotoLabel);
-
         if (needDialog && photoDialog) {
-            // Chrome / Safari mobile : dialogue avec choix caméra / fichier
-            photoIcon?.addEventListener('click', () => photoDialog.show());
+            photoPicker.onAddClick = () => photoDialog.show();
             this.querySelector('#photo_source_camera')?.addEventListener('click', () => {
                 photoDialog.close();
-                photoInput.setAttribute('capture', 'environment');
-                photoInput.click();
+                photoPicker.open({ capture: 'environment' });
             });
             this.querySelector('#photo_source_file')?.addEventListener('click', () => {
                 photoDialog.close();
-                photoInput.removeAttribute('capture');
-                photoInput.click();
+                photoPicker.open();
             });
-        } else {
-            // Firefox mobile / desktop : input direct sans capture
-            // (Firefox propose nativement caméra + fichiers avec accept="image/*")
-            photoIcon?.addEventListener('click', () => photoInput.click());
         }
 
         let map = getViMain().map;
@@ -311,6 +279,15 @@ class InfopanelContribution extends HTMLElement {
         const enabled = this.getAttribute('enabled') !== 'false';
         const user_name = this.getAttribute('user_name');
         const comment = this.getAttribute('comment');
+        let photos = [];
+        try {
+            photos = normalizePhotos(JSON.parse(this.getAttribute('photos') || '[]'));
+        } catch (_) {
+            photos = normalizePhotos({ photo_path_thumbnail });
+        }
+        if (photos.length === 0) {
+            photos = normalizePhotos({ photo_path_thumbnail });
+        }
         this.innerHTML = html`
             <div id="contribution_${report_id}" style="display: flex; margin: 0.25rem 0; cursor: pointer; ${enabled ? '' : 'opacity: 0.5;'}">
                 <div style="align-content: start; width: 100%;">
@@ -323,9 +300,9 @@ class InfopanelContribution extends HTMLElement {
                     </div>
                     <div style="font-weight: bold; font-size: small;">${name}</div>
                     <div style="display: flex; flex-direction: row; align-items: center; justify-content: space-between;">
-                        <div style="display: flex; flex-direction: row; align-items: center;">
-                            ${photo_path_thumbnail && photo_path_thumbnail !== "null" ? `<img style="width: 2rem; height: 2rem; margin: 0 0.5rem; border-radius: 0.125rem;" src="${photo_path_thumbnail}" alt="photo">` : ''}
+                        <div style="display: flex; flex-direction: column; gap: 0.25rem; min-width: 0;">
                             <div style="font-size: small; color: var(--vi-text, #4b5563);">${comment}</div>
+                            <div id="contribution_photos_${report_id}"></div>
                         </div>
                         <div style="display: flex; flex-direction: row; align-items: center;">
                             <md-icon-button id="toggle_${report_id}" style="--md-icon-button-icon-size: 1.25rem;" title="${enabled ? 'Masquer de la carte' : 'Afficher sur la carte'}" aria-label="${enabled ? 'Masquer de la carte' : 'Afficher sur la carte'}">
@@ -340,6 +317,13 @@ class InfopanelContribution extends HTMLElement {
             </div>
             <hr style="border: none; border-bottom: 1px solid var(--vi-border, #e5e7eb); margin: 0.5rem 0;">
         `;
+
+        const photosBox = this.querySelector(`#contribution_photos_${report_id}`);
+        if (photosBox && photos.length > 0) {
+            const gallery = document.createElement('vi-photo-gallery');
+            gallery.photos = photos;
+            photosBox.appendChild(gallery);
+        }
 
         // Le bouton Reply a pour ID "reply_{report_id}_{comment_id}" ou "reply_{report_id}" si pas de comment_id
         const replyBtn = this.querySelector(`[id^="reply_${report_id}"]`);

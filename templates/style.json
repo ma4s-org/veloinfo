@@ -4140,6 +4140,37 @@
         "line-width": 3,
         "line-opacity": 1
       }
+    },
+    {
+      "id": "report_photo",
+      "type": "symbol",
+      "source": "report",
+      "source-layer": "report_photo",
+      "minzoom": 13,
+      "maxzoom": 22,
+      "filter": ["has", "photo_thumb"],
+      "layout": {
+        "icon-image": [
+          "concat",
+          "report-photo-",
+          ["to-string", ["get", "report_id"]],
+          "-",
+          ["to-string", ["get", "photo_count"]]
+        ],
+        "icon-size": [
+          "interpolate",
+          ["exponential", 2.5],
+          ["zoom"],
+          13, 0.45,
+          16, 0.75,
+          18, 1.25,
+          20, 2.5,
+          22, 8.0
+        ],
+        "icon-anchor": "center",
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true
+      }
     }
   ],
   "glyphs": "{{veloinfo_url}}/martin/font/{fontstack}/{range}",

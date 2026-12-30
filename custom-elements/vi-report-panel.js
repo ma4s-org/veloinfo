@@ -1,5 +1,6 @@
 import { getViMain } from '/custom-elements/vi-context.js';
 import { showReplyForm } from '/custom-elements/vi-reply-form.js';
+import { normalizePhotos } from '/custom-elements/vi-photo-gallery.js';
 
 let html = String.raw;
 
@@ -10,11 +11,6 @@ function escapeHtml(value) {
         .replaceAll(">", "&gt;")
         .replaceAll('"', "&quot;")
         .replaceAll("'", "&#39;");
-}
-
-function photoUrl(value) {
-    if (!value || value === "null") return null;
-    return value.startsWith("/") ? value : `/images/${value}`;
 }
 
 /**
@@ -87,7 +83,7 @@ export default class ReportPanel extends HTMLElement {
             subtitle.textContent = street || "Contribution citoyenne";
         }
 
-        const photo = photoUrl(data.photo_path_thumbnail);
+        const photos = normalizePhotos(data);
         const comment = data.comment && data.comment.trim() !== ""
             ? escapeHtml(data.comment)
             : "Aucun commentaire.";
@@ -105,7 +101,7 @@ export default class ReportPanel extends HTMLElement {
 
                 <div style="font-size: small;">${comment}</div>
 
-                ${photo ? html`<img src="${photo}" alt="Photo du signalement" style="max-width: 100%; max-height: 12rem; border-radius: 0.25rem; object-fit: contain; align-self: flex-start;">` : ""}
+                <div id="report_photos" style="display: none;"></div>
             </div>
 
             <div style="display: flex; justify-content: center; gap: 0.5rem;">
@@ -123,6 +119,14 @@ export default class ReportPanel extends HTMLElement {
                 <md-filled-button id="close_button">fermer</md-filled-button>
             </div>
         `;
+
+        const photosContainer = content.querySelector("#report_photos");
+        if (photos.length > 0) {
+            photosContainer.style.display = "block";
+            const gallery = document.createElement("vi-photo-gallery");
+            gallery.photos = photos;
+            photosContainer.appendChild(gallery);
+        }
 
         content.querySelector("#close_button").addEventListener("click", () => {
             this.remove();

@@ -456,45 +456,6 @@ fn report_status_text(comment: &str, report_id: i32) -> String {
     format!("🚲 {}\n\n📍 {}\n#VeloInfo · © OpenStreetMap", body, link)
 }
 
-/// Chemin local de la photo d'un signalement, si elle est disponible.
-fn local_photo_path(path: &str) -> Option<String> {
-    let path = path.trim();
-    if path.is_empty() || path == "null" {
-        return None;
-    }
-
-    let image_dir = env::var("IMAGE_DIR").ok()?;
-    let image_dir = image_dir.trim_end_matches('/');
-
-    // La base peut contenir un chemin déjà préfixé par IMAGE_DIR.
-    if path.starts_with(image_dir) {
-        return Some(path.to_string());
-    }
-    if let Some(rest) = path.strip_prefix("/images/") {
-        return Some(format!("{}/{}", image_dir, rest));
-    }
-    if let Some(rest) = path.strip_prefix("images/") {
-        return Some(format!("{}/{}", image_dir, rest));
-    }
-    if path.starts_with('/') {
-        return Some(path.to_string());
-    }
-    Some(format!("{}/{}", image_dir, path))
-}
-
-/// Lit la photo du signalement. La base ne conserve que le chemin de la
-/// vignette ; on préfère l'image originale lorsque le fichier existe.
-async fn read_report_photo(path: &str) -> Option<Vec<u8>> {
-    let thumbnail = local_photo_path(path)?;
-    let full = thumbnail.replace("_thumbnail.jpeg", ".jpeg");
-    if full != thumbnail {
-        if let Ok(bytes) = tokio::fs::read(&full).await {
-            return Some(bytes);
-        }
-    }
-    tokio::fs::read(&thumbnail).await.ok()
-}
-
 async fn publish_report_inner(
     account: &FediverseAccount,
     report: &Report,
@@ -530,30 +491,38 @@ async fn publish_report_inner(
         ),
     }
 
-    if let Some(path) = &report.photo_path_thumbnail {
-        if let Some(bytes) = read_report_photo(path).await {
-            match upload_media(
-                &client,
-                &account.instance,
-                &account.access_token,
-                bytes,
-                "photo-signalement.jpg",
-                "image/jpeg",
-                "Photo jointe au signalement Vélo info",
-            )
-            .await
-            {
-                Ok(id) => media_ids.push(id),
-                Err(error) => eprintln!(
-                    "Fediverse: photo du signalement {} non jointe: {:#}",
-                    report.id, error
-                ),
+    if let Ok(photos) = crate::db::report_photo::get_for_report(report.id, conn).await {
+        for (index, photo) in photos.iter().enumerate() {
+            let full_path = crate::utils::image::image_path(&photo.filename);
+            let thumb_path = crate::utils::image::image_path(&photo.thumb_filename);
+            let bytes = match tokio::fs::read(&full_path).await {
+                Ok(bytes) => Some(bytes),
+                Err(_) => tokio::fs::read(&thumb_path).await.ok(),
+            };
+            if let Some(bytes) = bytes {
+                match upload_media(
+                    &client,
+                    &account.instance,
+                    &account.access_token,
+                    bytes,
+                    &format!("photo-signalement-{}.jpg", index + 1),
+                    "image/jpeg",
+                    "Photo jointe au signalement Vélo info",
+                )
+                .await
+                {
+                    Ok(id) => media_ids.push(id),
+                    Err(error) => eprintln!(
+                        "Fediverse: photo {} du signalement {} non jointe: {:#}",
+                        index + 1, report.id, error
+                    ),
+                }
+            } else {
+                eprintln!(
+                    "Fediverse: photo {} du signalement {} introuvable",
+                    index + 1, report.id
+                );
             }
-        } else {
-            eprintln!(
-                "Fediverse: photo du signalement {} introuvable",
-                report.id
-            );
         }
     }
 

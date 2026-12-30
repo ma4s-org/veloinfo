@@ -25,6 +25,8 @@ const PRECACHE_ASSETS = [
     '/custom-elements/vi-install-ios.js',
     '/custom-elements/vi-install-android.js',
     '/custom-elements/vi-install-banner.js',
+    '/custom-elements/vi-photo-gallery.js',
+    '/custom-elements/vi-photo-picker.js',
     '/custom-elements/vi-onboarding.js',
     '/style.json'
 ];

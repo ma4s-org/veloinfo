@@ -5,6 +5,7 @@ pub mod edge;
 pub mod fediverse;
 pub mod report;
 pub mod report_comment;
+pub mod report_photo;
 pub mod search_db;
 pub mod snow_analysis;
 pub mod snow_removal;

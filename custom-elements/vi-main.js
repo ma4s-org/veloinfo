@@ -53,6 +53,8 @@ class ViMain extends HTMLElement {
   constructor() {
     super();
     this._loadingImages = new Set();
+    this._missingPhotoPromises = new Map();
+    this._reportPhotoPlaceholder = null;
     this._isReporting = false;  // Mode "signaler" activé
     this._reportingSegment = null;  // Segment en cours de signalement
     this._segmentStart = null;  // Point de départ du segment actuel (pour modifier la fin)
@@ -308,9 +310,43 @@ class ViMain extends HTMLElement {
       this.notifyUsagePosition();
     });
 
+    // Résout les vignettes des signalements au moment où MapLibre en a besoin
+    // (avant la mise en page des tuiles, y compris pour un icon-image dynamique).
+    this.map.setMissingStyleImageResolver(async (id) => {
+      if (!id.startsWith("report-photo-") || this.map.hasImage(id)) return;
+      if (this._missingPhotoPromises.has(id)) {
+        await this._missingPhotoPromises.get(id);
+        return;
+      }
+      const match = /^report-photo-(\d+)-(\d+)$/.exec(id);
+      if (!match) return;
+      const reportId = match[1];
+      const photoCount = match[2];
+      const promise = (async () => {
+        try {
+          const res = await this.map.loadImage(`/report/photo/${reportId}?v=3&c=${photoCount}`);
+          if (!this.map.hasImage(id)) {
+            this.map.addImage(id, res.data, { pixelRatio: 2 });
+          }
+        } catch (_) {
+          // styleimagemissing ajoutera l'icône de repli si l'image reste absente.
+        } finally {
+          this._missingPhotoPromises.delete(id);
+        }
+      })();
+      this._missingPhotoPromises.set(id, promise);
+      await promise;
+    });
+
     // Fournir les images manquantes à la demande pour éviter les warnings
     this.map.on('styleimagemissing', async (e) => {
       const id = e.id;
+      if (id.startsWith("report-photo-")) {
+        if (!this.map.hasImage(id)) {
+          this.map.addImage(id, this.getReportPhotoPlaceholder(), { pixelRatio: 2 });
+        }
+        return;
+      }
       const url = SPRITE_IMAGES[id];
       if (!url) return;
       // Avoid duplicate loads while previous addImage is in-flight
@@ -551,6 +587,31 @@ class ViMain extends HTMLElement {
   }
 
   /**
+   * Miniature carrée de repli affichée en attendant la vignette d'une photo.
+   */
+  getReportPhotoPlaceholder() {
+    if (this._reportPhotoPlaceholder) return this._reportPhotoPlaceholder;
+    const size = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    ctx.beginPath();
+    ctx.arc(32, 32, 27, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#b91c1c";
+    ctx.stroke();
+    ctx.font = "30px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("📷", 32, 34);
+    this._reportPhotoPlaceholder = ctx.getImageData(0, 0, size, size);
+    return this._reportPhotoPlaceholder;
+  }
+
+  /**
    * Ouvre le panneau d'un signalement présent sous le clic.
    *
    * Les signalements sont dessinés au-dessus des autres couches : on les
@@ -562,7 +623,7 @@ class ViMain extends HTMLElement {
   async showReportDetails(event) {
     if (!this.map || !event.point) return false;
 
-    const layers = ["report_fill", "report"].filter(layer => {
+    const layers = ["report_photo", "report_fill", "report"].filter(layer => {
       if (!this.map.getLayer(layer)) return false;
       return this.map.getLayoutProperty(layer, "visibility") !== "none";
     });

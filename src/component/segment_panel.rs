@@ -1,7 +1,7 @@
 use super::{info_panel::InfopanelContribution, score_selector::ScoreSelector};
 use crate::auth::get_user_id_from_jar;
 use crate::db::report::Report;
-use crate::db::report_comment::ReportComment;
+use crate::db::report_photo;
 use crate::db::cycleway::{Cycleway, Node};
 use crate::db::edge::Edge;
 use crate::db::user::User;
@@ -16,10 +16,6 @@ use axum_extra::extract::CookieJar;
 use chrono::Locale;
 use chrono_tz::America::Montreal;
 use geojson::JsonValue;
-use image::DynamicImage;
-use kamadak_exif::{In, Reader, Tag};
-use lazy_static::lazy_static;
-use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
 use serde_json::json;
 use sqlx::types::chrono::Local;
 use sqlx::Row;
@@ -27,10 +23,6 @@ use std::env;
 use timeago;
 use timeago::languages::french::French;
 use uuid::Uuid;
-
-lazy_static! {
-    static ref IMAGE_DIR: String = env::var("IMAGE_DIR").unwrap();
-}
 
 /// Convertit un GeoJSON (String) en WKT pour PostGIS
 fn geojson_to_wkt(geojson: &str) -> Result<String, String> {
@@ -73,11 +65,11 @@ pub async fn segment_panel_post(
     let mut score = -1.;
     let mut comment = "".to_string();
     let mut geom_json = "".to_string();
-    let mut photo = None;
+    let mut photos: Vec<Vec<u8>> = Vec::new();
     let mut user_name = "".to_string();
     while let Some(field) = multipart.next_field().await.unwrap() {
-        let name = field.name().unwrap();
-        match name {
+        let name = field.name().unwrap_or("").to_string();
+        match name.as_str() {
             "score" => {
                 score = field
                     .text()
@@ -88,12 +80,12 @@ pub async fn segment_panel_post(
             }
             "comment" => comment = field.text().await.unwrap_or("".to_string()),
             "geom_json" => geom_json = field.text().await.unwrap_or("".to_string()),
-            "photo" => {
-                photo = match field.bytes().await {
-                    Ok(b) => Some(b),
-                    Err(e) => {
-                        println!("Error getting bytes {:?}", e);
-                        None
+            "photo" | "photos" => {
+                if photos.len() < crate::utils::image::MAX_PHOTOS_PER_TARGET {
+                    match field.bytes().await {
+                        Ok(b) if !b.is_empty() => photos.push(b.to_vec()),
+                        Ok(_) => {}
+                        Err(e) => println!("Error getting bytes {:?}", e),
                     }
                 }
             }
@@ -169,102 +161,10 @@ pub async fn segment_panel_post(
             Err(e) => eprintln!("Error while inserting comment: {}", e),
         }
     }
-    // Traiter la photo seulement si elle a du contenu (pas vide)
-    let mut photo_saved = false;
-    if let Some(photo) = photo.as_ref() {
-        if photo.is_empty() {
-        } else {
-            let img = (|| -> Result<DynamicImage, Box<dyn std::error::Error>> {
-            // Try to read EXIF orientation first
-            let exif_reader = Reader::new();
-            let exif = exif_reader
-                .read_from_container(&mut std::io::Cursor::new(&photo))
-                .ok();
-
-            let mut img = match image::load_from_memory(&photo) {
-                Ok(img) => img,
-                Err(_) => {
-                    let lib_heif = LibHeif::new();
-                    let context = HeifContext::read_from_bytes(&photo)?;
-                    let handle = context.primary_image_handle()?;
-                    let decoded_image =
-                        lib_heif.decode(&handle, ColorSpace::Rgb(RgbChroma::Rgb), None)?;
-                    let rgb_data = decoded_image
-                        .planes()
-                        .interleaved
-                        .ok_or("Error accessing image data")?
-                        .data;
-                    let width = decoded_image.width();
-                    let height = decoded_image.height();
-                    DynamicImage::ImageRgb8(
-                        image::RgbImage::from_raw(width, height, rgb_data.into())
-                            .ok_or("Error creating image RGB")?,
-                    )
-                }
-            };
-
-            // Apply EXIF orientation if available
-            if let Some(exif_data) = exif {
-                if let Some(orientation) = exif_data.get_field(Tag::Orientation, In::PRIMARY) {
-                    if let Some(value) = orientation.value.get_uint(0) {
-                        // Values: 1=normal, 3=180°, 6=90° clockwise, 8=270° clockwise
-                        match value {
-                            3 => img = img.rotate180(),
-                            6 => img = img.rotate90(),
-                            8 => img = img.rotate270(),
-                            _ => (), // No rotation needed
-                        }
-                    }
-                }
-            }
-
-            Ok(img)
-        })();
-        match img {
-            Ok(mut img) => {
-                // Convert the image to RGB if it is in RGBA format
-                if img.color().has_alpha() {
-                    img = img.to_rgb8().into();
-                }
-                let full_path = IMAGE_DIR.to_string() + "/" + id.to_string().as_str() + ".jpeg";
-                if let Err(e) = img.save(&full_path) {
-                    eprintln!("Error while saving image: {}", e);
-                } else {
-                    let img = img.resize(300, 300, image::imageops::FilterType::Lanczos3);
-                    let thumb_path =
-                        IMAGE_DIR.to_string() + "/" + id.to_string().as_str() + "_thumbnail.jpeg";
-                    if let Err(e) = img.save(&thumb_path) {
-                        eprintln!("Error while saving thumbnail: {}", e);
-                    } else {
-                        photo_saved = true;
-                    }
-                }
-            }
-            Err(e) => eprintln!("Error while processing image: {}", e),
-        }
-        } // Fermer le else de photo.is_empty()
-    }
-
-    // Update photo paths only if the image was actually saved
-    let photo_path = if photo_saved {
-        Some(IMAGE_DIR.to_string() + "/" + id.to_string().as_str() + ".jpeg")
-    } else {
-        None
-    };
-
-    let photo_path_thumbnail = if photo_saved {
-        Some(IMAGE_DIR.to_string() + "/" + id.to_string().as_str() + "_thumbnail.jpeg")
-    } else {
-        None
-    };
-
-    // Update the record with photo paths
-    if let Err(e) =
-        Report::update_photo_paths(id, &photo_path, &photo_path_thumbnail, &state.conn)
-            .await
-    {
-        eprintln!("Error updating photo paths: {}", e);
-    }
+    // Enregistre les photos (multiples) une fois le signalement créé.
+    let saved_photos =
+        report_photo::save_uploaded_photos(id, None, photos, &state.conn).await;
+    let photo_views = report_photo::views(&saved_photos);
 
     // Publie le commentaire sur le Fédivers, une fois la photo enregistrée.
     // La préparation de la vignette cartographique peut prendre quelques
@@ -307,6 +207,7 @@ pub async fn segment_panel_post(
         "edit": true,
         "history": Vec::<InfopanelContribution>::new(),
         "photo_ids": Vec::<i32>::new(),
+        "photos": photo_views,
         "geom_json": geom_json_for_response,
         "fit_bounds": false,
         "user_name": user_name,
@@ -413,6 +314,20 @@ async fn segment_panel_report_id(
     let history = Vec::<InfopanelContribution>::new();
     // TODO: Implémenter get_photo_by_geom
     let photo_ids = Vec::<i32>::new();
+
+    let photos = report_photo::get_for_report(id, conn)
+        .await
+        .unwrap_or_default();
+    let photo_views = report_photo::views(&photos);
+    let photo_path_thumbnail = photo_views
+        .first()
+        .map(|photo| photo.thumb_url.clone())
+        .or_else(|| {
+            score
+                .photo_path_thumbnail
+                .as_deref()
+                .and_then(crate::utils::image::photo_url)
+        });
     
     let user_name = match score.user_id {
         Some(uid) => match User::get(&uid, conn).await {
@@ -445,7 +360,8 @@ async fn segment_panel_report_id(
         "edit": edit,
         "history": history,
         "photo_ids": photo_ids,
-        "photo_path_thumbnail": score.photo_path_thumbnail.clone(),
+        "photos": photo_views,
+        "photo_path_thumbnail": photo_path_thumbnail,
         "enabled": score.enabled,
         "geom_json": geom_json,
         "fit_bounds": true,
@@ -642,6 +558,60 @@ pub async fn toggle_report(
     }
 }
 
+/// Sert la vignette carrée de la première photo d'un signalement, utilisée
+/// par le calque carte (résolveur d'images manquantes de MapLibre).
+pub async fn report_photo(
+    State(state): State<VeloinfoState>,
+    Path(id): Path<i32>,
+) -> Response {
+    let photos = match report_photo::get_all_for_report(id, &state.conn).await {
+        Ok(photos) => photos,
+        Err(error) => {
+            eprintln!("Photos: lecture du signalement {} impossible: {:#}", id, error);
+            return (StatusCode::INTERNAL_SERVER_ERROR, "Erreur de base de données").into_response();
+        }
+    };
+    let Some(photo) = photos.first() else {
+        return (StatusCode::NOT_FOUND, "Photo introuvable").into_response();
+    };
+    let count = photos.len() as u32;
+    let bytes = match tokio::fs::read(crate::utils::image::image_path(&photo.map_filename)).await {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!(
+                "Photos: vignette carte {} introuvable: {:#}",
+                photo.map_filename, error
+            );
+            return (StatusCode::NOT_FOUND, "Photo introuvable").into_response();
+        }
+    };
+    let bytes = if count > 1 {
+        match tokio::task::spawn_blocking(move || {
+            crate::utils::image::compose_stacked_map_icon(&bytes, count)
+        })
+        .await
+        {
+            Ok(Ok(stacked)) => stacked,
+            Ok(Err(error)) => {
+                eprintln!("Photos: composition de la pile pour {} impossible: {:#}", id, error);
+                return (StatusCode::INTERNAL_SERVER_ERROR, "Erreur d'image").into_response();
+            }
+            Err(error) => {
+                eprintln!("Photos: composition interrompue pour {}: {:#}", id, error);
+                return (StatusCode::INTERNAL_SERVER_ERROR, "Erreur d'image").into_response();
+            }
+        }
+    } else {
+        bytes
+    };
+    Response::builder()
+        .header(header::CONTENT_TYPE, "image/png")
+        .header(header::CACHE_CONTROL, "public, max-age=86400")
+        .body(Body::from(bytes))
+        .unwrap()
+        .into_response()
+}
+
 /// Endpoint MVT pour afficher les segments report sur la carte
 #[axum::debug_handler]
 pub async fn report_mvt(
@@ -686,9 +656,40 @@ pub async fn report_mvt(
         WHERE
             ST_Transform(r.geom, 3857) && e.geom
             and r.enabled = true
+    ),
+    photo_mvtgeom AS (
+        SELECT
+            ST_AsMVTGeom(
+                ST_PointOnSurface(r.geom),
+                e.geom,
+                4096,
+                64,
+                true
+            ) AS geom,
+            r.id AS report_id,
+            ph.map_filename AS photo_thumb,
+            pc.photo_count
+        FROM
+            report r, envelope e
+        JOIN LATERAL (
+            SELECT map_filename
+            FROM report_photo
+            WHERE report_id = r.id
+            ORDER BY comment_id NULLS FIRST, position, id
+            LIMIT 1
+        ) ph ON true
+        JOIN LATERAL (
+            SELECT count(*)::int AS photo_count
+            FROM report_photo
+            WHERE report_id = r.id
+        ) pc ON true
+        WHERE
+            ST_PointOnSurface(r.geom) && e.geom
+            and r.enabled = true
     )
-    SELECT ST_AsMVT(mvtgeom.*, 'report', 4096, 'geom')
-    FROM mvtgeom;
+    SELECT
+        COALESCE((SELECT ST_AsMVT(mvtgeom.*, 'report', 4096, 'geom') FROM mvtgeom), ''::bytea)
+        || COALESCE((SELECT ST_AsMVT(photo_mvtgeom.*, 'report_photo', 4096, 'geom') FROM photo_mvtgeom), ''::bytea);
     "#;
 
     let result = match sqlx::query(query)
@@ -737,6 +738,16 @@ pub async fn report() -> Json<JsonValue> {
                 },
                 "minzoom": 10,
                 "maxzoom": 22
+            },
+            {
+                "id": "report_photo",
+                "fields": {
+                    "report_id": "Number",
+                    "photo_thumb": "String",
+                    "photo_count": "Number"
+                },
+                "minzoom": 10,
+                "maxzoom": 22
             }
         ]
     });
@@ -758,11 +769,11 @@ pub async fn report_reply_post(
     let mut parent_comment_id: Option<i32> = None;
     let mut user_name = "".to_string();
     let mut comment = "".to_string();
-    let mut photo = None;
+    let mut photos: Vec<Vec<u8>> = Vec::new();
     
     while let Some(field) = multipart.next_field().await.unwrap() {
-        let name = field.name().unwrap();
-        match name {
+        let name = field.name().unwrap_or("").to_string();
+        match name.as_str() {
             "report_id" => {
                 report_id = field.text().await.unwrap_or("0".to_string()).parse::<i32>().unwrap_or(0)
             }
@@ -772,10 +783,13 @@ pub async fn report_reply_post(
             }
             "user_name" => user_name = field.text().await.unwrap_or("".to_string()),
             "comment" => comment = field.text().await.unwrap_or("".to_string()),
-            "photo" => {
-                photo = match field.bytes().await {
-                    Ok(b) if !b.is_empty() => Some(b),
-                    _ => None,
+            "photo" | "photos" => {
+                if photos.len() < crate::utils::image::MAX_PHOTOS_PER_TARGET {
+                    match field.bytes().await {
+                        Ok(b) if !b.is_empty() => photos.push(b.to_vec()),
+                        Ok(_) => {}
+                        Err(e) => println!("Error getting bytes {:?}", e),
+                    }
                 }
             }
             _ => (),
@@ -799,25 +813,15 @@ pub async fn report_reply_post(
         }
     };
 
-    // Traiter la photo si présente (optionnel pour les réponses)
-    let photo_path_thumbnail = if let Some(photo_bytes) = photo {
-        match process_and_save_photo(new_comment_id, &photo_bytes) {
-            Ok(path) => Some(path),
-            Err(e) => {
-                eprintln!("Error processing photo: {}", e);
-                None
-            }
-        }
-    } else {
-        None
-    };
-    
-    // Mettre à jour le chemin de la photo si traitée
-    if let Some(ref path) = photo_path_thumbnail {
-        if let Err(e) = ReportComment::update_photo_thumbnail(new_comment_id, path, &state.conn).await {
-            eprintln!("Error updating comment photo: {}", e);
-        }
-    }
+    // Enregistre les photos (multiples) de la réponse.
+    let saved_photos = report_photo::save_uploaded_photos(
+        report_id,
+        Some(new_comment_id),
+        photos,
+        &state.conn,
+    )
+    .await;
+    let photo_views = report_photo::views(&saved_photos);
 
     // Publie la réponse sur le Fédivers, une fois la photo enregistrée.
     // La préparation de la vignette cartographique peut prendre quelques
@@ -834,21 +838,8 @@ pub async fn report_reply_post(
         Json(json!({
             "success": true,
             "comment_id": new_comment_id,
-            "report_id": report_id
+            "report_id": report_id,
+            "photos": photo_views
         })),
     )
-}
-
-/// Helper pour traiter et sauver une photo
-fn process_and_save_photo(_report_id: i32, photo_bytes: &[u8]) -> Result<String, Box<dyn std::error::Error>> {
-    let img = image::load_from_memory(photo_bytes)?;
-    let thumbnail = img.thumbnail(100, 100);
-    
-    let uuid = Uuid::new_v4();
-    let photo_filename = format!("{}_thumbnail.jpeg", uuid);
-    let photo_path = format!("{}/{}", *IMAGE_DIR, photo_filename);
-    
-    thumbnail.save(&photo_path)?;
-    
-    Ok(photo_filename)
 }
