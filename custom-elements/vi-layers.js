@@ -58,6 +58,9 @@ export default class ViLayers extends HTMLElement {
                         <div style="display:flex;align-items:center;">
                             <span style="display:inline-block;height:0.7rem;width:0.7rem;border-radius:50%;background:#dc2626;margin:0 0.65rem 0 0.15rem;"></span>Feu clignotant allumé (Québec)
                         </div>
+                        <div style="display:flex;align-items:center;">
+                            <span style="display:inline-block;height:0.7rem;width:0.7rem;border-radius:50%;background:#f97316;margin:0 0.65rem 0 0.15rem;"></span>Feu clignotant programmé (Québec)
+                        </div>
                         <div style="font-size:smaller;color:var(--vi-text-muted,#6b7280);">Montréal : Info Neige · Québec : Ville de Québec</div>
                     </div>
                     <div style="display:flex;flex-direction:row;border-width:2px;border-style:solid;justify-content:center;">

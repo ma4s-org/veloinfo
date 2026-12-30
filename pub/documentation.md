@@ -251,7 +251,8 @@ ville concernée est conservé.
   traduits par la vue `snow_removal_status` (terminé, planifié, en cours, non
   planifié, sans information).
 - **Québec** : deux couches sont importées, les opérations en cours (polygones)
-  et les feux clignotants (points). Seuls les feux allumés sont affichés.
+  et les feux clignotants (points). Seuls les feux allumés (rouge) et
+  programmés (orange) sont affichés.
 
 Seuls les états « en cours » (rose soutenu) et « planifié » (rose pâle) sont
 affichés par défaut, à partir du zoom 11. Un clic sur un tronçon, une zone ou

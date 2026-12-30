@@ -3194,7 +3194,7 @@
       "source-layer": "snow_removal",
       "filter": ["all",
         ["==", ["get", "kind"], "light"],
-        ["==", ["get", "status"], "in_progress"]
+        ["match", ["get", "status"], ["in_progress", "planned"], true, false]
       ],
       "minzoom": 11,
       "maxzoom": 24,
@@ -3202,7 +3202,11 @@
         "visibility": "visible"
       },
       "paint": {
-        "circle-color": "#dc2626",
+        "circle-color": ["match", ["get", "status"],
+          "in_progress", "#dc2626",
+          "planned", "#f97316",
+          "#dc2626"
+        ],
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 3, 14, 5, 18, 8],
         "circle-stroke-color": "#ffffff",
         "circle-stroke-width": 1.5,

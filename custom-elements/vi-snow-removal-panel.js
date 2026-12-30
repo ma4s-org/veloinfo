@@ -47,15 +47,32 @@ function groupSegments(segments) {
     return [...groups.values()];
 }
 
-function labelFor(group) {
+function statusFor(group) {
     if (group.kind === "light") {
-        return "Feu clignotant allumé";
+        if (group.status === "in_progress") {
+            return { label: "Feu clignotant allumé", color: "var(--vi-pink, #be185d)", icon: "🚜" };
+        }
+        if (group.status === "planned") {
+            return { label: "Feu clignotant programmé", color: "var(--vi-orange, #f97316)", icon: "📅" };
+        }
+        if (group.status === "not_planned") {
+            return { label: "Feu clignotant éteint", color: "var(--vi-success, #16a34a)", icon: "❄️" };
+        }
+        if (group.status === "other") {
+            return { label: "Feu clignotant hors service", color: "var(--vi-text-muted, #6b7280)", icon: "⚠️" };
+        }
     }
     if (group.kind === "operation") {
-        return group.raw_status ? `Déneigement — ${group.raw_status}` : "Déneigement en cours";
+        return {
+            ...STATUSES[group.status] || STATUSES.other,
+            label: group.raw_status ? `Déneigement — ${group.raw_status}` : "Déneigement en cours"
+        };
     }
-    const status = STATUSES[group.status] || STATUSES.other;
-    return status.label;
+    return STATUSES[group.status] || STATUSES.other;
+}
+
+function labelFor(group) {
+    return statusFor(group).label;
 }
 
 function sourceFor(group) {
@@ -175,7 +192,7 @@ export default class SnowRemovalPanel extends HTMLElement {
                 : `${places.length} emplacements concernés`;
 
         content.innerHTML = groups.map(group => {
-            const status = STATUSES[group.status] || STATUSES.other;
+            const status = statusFor(group);
             const label = labelFor(group);
             const place = escapeHtml(group.name || group.street || "Emplacement non précisé");
             const nearby = (group.kind === "light" || group.kind === "operation")
