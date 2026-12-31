@@ -103,7 +103,7 @@ class ViMenu extends HTMLElement {
                     </div>
                 </md-menu-item>
                 <md-menu-item>
-                    <a href="https://masto.bike/@veloinfo" target="_blank" style="display: flex;">
+                    <a href="https://fedivers.veloinfo.quebec/users/nouveautes" target="_blank" style="display: flex;">
                         <div style="display: flex;">
                             <img src="/pub/logo-big.png">
                             <div style="font-size: 1.125rem;">

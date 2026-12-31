@@ -70,9 +70,9 @@ class ViMain extends HTMLElement {
                 <vi-menu></vi-menu>
                 <div id="buttons"
                     style="position: absolute; top: calc(142px + env(safe-area-inset-top, 0px)); right: calc(6px + env(safe-area-inset-right, 0px)); padding: 4px; z-index: 10">
-                    <div id="layers_button"
-                        style="border-radius: 0.375rem; border-width: 1px; border-color: rgb(209 213 219); cursor: pointer;">
-                        <img style="width: 29px; height: 29px; background-color: var(--vi-surface,rgb(255 255 255)); border-radius: 0.375rem; align-self: center;" src="/pub/layers.png">
+                    <div id="layers_button" role="button" tabindex="0" title="Légende" aria-label="Légende"
+                        style="border-radius: 0.375rem; border: 1px solid var(--vi-border, rgb(209 213 219)); cursor: pointer; background-color: var(--vi-surface, rgb(255 255 255)); line-height: 0;">
+                        <img style="width: 29px; height: 29px; display: block; border-radius: 0.375rem;" src="/pub/layers.png" alt="">
                     </div>
                     <div id="sound_button"
                         style="border-radius: 0.375rem; border-width: 1px; border-color: rgb(209 213 219); margin-top: 4px;
@@ -120,11 +120,18 @@ class ViMain extends HTMLElement {
       this.querySelector('#sound_icon').innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`;
     }
 
-    this.querySelector('#layers_button').addEventListener('click', () => {
+    const layersButton = this.querySelector('#layers_button');
+    layersButton.addEventListener('click', () => {
       const info = this.querySelector("#info");
       let viLayers = new ViLayers(this);
       info.innerHTML = ``;
       info.appendChild(viLayers);
+    });
+    layersButton.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        layersButton.click();
+      }
     });
 
     this.querySelector('#sound_button').addEventListener('click', () => {

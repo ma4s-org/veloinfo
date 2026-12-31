@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use sqlx::prelude::FromRow;
 use sqlx::Row;
 
+use crate::utils::info_neige::{fetch_info_neige_details, InfoNeigeDetails};
 use crate::VeloinfoState;
 
 /// Statut lisible d'un code Info Neige.
@@ -154,6 +155,14 @@ struct SnowRemovalRow {
     street: Option<String>,
 }
 
+#[derive(Debug, Serialize)]
+struct SnowRemovalSegment {
+    #[serde(flatten)]
+    row: SnowRemovalRow,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    details: Option<InfoNeigeDetails>,
+}
+
 /// Clé d'un objet de la couche : les identifiants ne sont uniques que par
 /// ville et par type. Le client envoie `ids=montreal:street:123,quebec:light:7`.
 #[derive(Debug, PartialEq)]
@@ -263,7 +272,29 @@ pub async fn snow_removal_details(
         }
     };
 
-    Json(json!({ "segments": rows }))
+    // Les tronçons montréalais sont identifiés par leur numéro Géobase dans
+    // Info Neige : on complète chaque ligne avec les côtés et l'horaire de
+    // ramassage quand ils sont disponibles.
+    let montreal_ids: Vec<i64> = rows
+        .iter()
+        .filter(|row| row.city == "montreal" && row.kind == "street")
+        .map(|row| row.snow_id)
+        .collect();
+    let details = fetch_info_neige_details(&montreal_ids).await;
+
+    let segments = rows
+        .into_iter()
+        .map(|row| {
+            let details = if row.city == "montreal" && row.kind == "street" {
+                details.get(&row.snow_id).cloned()
+            } else {
+                None
+            };
+            SnowRemovalSegment { row, details }
+        })
+        .collect::<Vec<_>>();
+
+    Json(json!({ "segments": segments }))
 }
 
 #[cfg(test)]

@@ -24,6 +24,24 @@ function escapeHtml(value) {
         .replaceAll("'", "&#39;");
 }
 
+function capitalizeFirst(value) {
+    const text = String(value ?? "");
+    return text.length === 0 ? text : text[0].toUpperCase() + text.slice(1);
+}
+
+function detailsKey(details) {
+    if (!details) return "";
+    return [
+        details.street || "",
+        details.between || "",
+        ...(details.sides || []).map(side => [side.side || "", side.status || "", side.schedule || ""].join("~"))
+    ].join("|");
+}
+
+function placeFor(group) {
+    return group.name || group.details?.street || group.street || "";
+}
+
 // Regroupe les objets qui partagent le même état et le même emplacement pour
 // n'afficher qu'une carte par tronçon logique.
 function groupSegments(segments) {
@@ -35,7 +53,8 @@ function groupSegments(segments) {
             segment.status,
             segment.street || "",
             segment.name || "",
-            segment.detail || ""
+            segment.detail || "",
+            detailsKey(segment.details)
         ].join("|");
         let group = groups.get(key);
         if (!group) {
@@ -227,7 +246,7 @@ export default class SnowRemovalPanel extends HTMLElement {
             return;
         }
 
-        const places = [...new Set(groups.map(group => group.name || group.street).filter(Boolean))];
+        const places = [...new Set(groups.map(placeFor).filter(Boolean))];
         subtitle.textContent = places.length === 0
             ? "Tronçon de rue"
             : places.length === 1
@@ -237,7 +256,22 @@ export default class SnowRemovalPanel extends HTMLElement {
         content.innerHTML = groups.map(group => {
             const status = statusFor(group);
             const label = labelFor(group);
-            const place = escapeHtml(group.name || group.street || "Emplacement non précisé");
+            const place = escapeHtml(placeFor(group) || "Emplacement non précisé");
+            const between = group.details?.between
+                ? html`<div style="margin-top: 0.125rem; color: var(--vi-text-muted, #6b7280);">${escapeHtml(capitalizeFirst(group.details.between))}</div>`
+                : "";
+            const sides = group.details?.sides?.length
+                ? html`
+                    <div style="display: flex; flex-direction: column; gap: 0.375rem; margin-top: 0.5rem;">
+                        ${group.details.sides.map(side => html`
+                            <div style="padding-top: 0.375rem; border-top: 1px dashed var(--vi-border, #e5e7eb);">
+                                <div style="font-weight: 600;">${escapeHtml(capitalizeFirst(side.side))}</div>
+                                <div>${escapeHtml(side.status)}${side.schedule ? html` — ${escapeHtml(capitalizeFirst(side.schedule))}` : ""}</div>
+                            </div>
+                        `).join("")}
+                    </div>
+                `
+                : "";
             const nearby = (group.kind === "light" || group.kind === "operation")
                 && group.street
                 && group.street !== group.name
@@ -257,6 +291,8 @@ export default class SnowRemovalPanel extends HTMLElement {
                     </div>
                     <div style="margin-top: 0.375rem; font-size: small;">
                         <div>📍 ${place}</div>
+                        ${between}
+                        ${sides}
                         ${nearby}
                         ${parking}
                         ${sourceFor(group)}

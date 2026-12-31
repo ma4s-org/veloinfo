@@ -523,3 +523,12 @@ vi-report-panel .vi-photo-thumb {
     line-height: 1;
     cursor: pointer;
 }
+
+/* Bouton Légende (calques) : l'icône noire doit rester visible en thème sombre. */
+#layers_button:hover {
+    background-color: var(--vi-surface-2, rgb(243 244 246));
+}
+
+:root[data-theme="dark"] #layers_button img {
+    filter: invert(1);
+}

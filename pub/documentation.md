@@ -281,7 +281,7 @@ carte.
 - Compte principal : `@veloinfo@veloinfo.quebec`
 - Compte d'alertes (travaux et erreurs d'import) : `@veloinfo-alertes@veloinfo.quebec`
 - [Page d'explication et d'abonnement](/fediverse)
-- [Infos et nouvelles sur masto.bike](https://masto.bike/@veloinfo)
+- [Infos et nouvelles sur le Fédivers](https://fedivers.veloinfo.quebec/users/nouveautes)
 - Profil ActivityPub : [`/ap/actor`](/ap/actor)
 
 Pour suivre Vélo info, recherchez `@veloinfo@veloinfo.quebec` dans votre
