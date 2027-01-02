@@ -21,7 +21,7 @@ lazy_static! {
         .to_string();
 }
 
-/// Position par défaut, identique à `custom-elements/vi-main.js`.
+/// Position par défaut, identique à `client/src/app.rs`.
 pub const DEFAULT_LAT: f64 = 45.921066117828786;
 pub const DEFAULT_LNG: f64 = -73.39899762303611;
 pub const DEFAULT_ZOOM: f64 = 6.0;

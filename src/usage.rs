@@ -68,7 +68,7 @@ const VISITOR_COOKIE_MAX_AGE_DAYS: i64 = 365;
 
 /// Centre de la carte utilisé quand aucune position n'a encore été mémorisée.
 ///
-/// Doit rester synchronisé avec `custom-elements/vi-main.js`. Ces sessions ne
+/// Doit rester synchronisé avec `client/src/app.rs`. Ces sessions ne
 /// doivent pas être rattachées à une ville : le centre n'a pas été choisi par
 /// le visiteur.
 const DEFAULT_MAP_LAT: f64 = 45.921066117828786;
@@ -2789,7 +2789,9 @@ mod tests {
     #[test]
     fn renders_usage_page() {
         let html = UsageTemplate.render().unwrap();
-        assert!(html.contains("custom-elements/vi-usage.js"));
-        assert!(html.contains("<vi-usage>"));
+        assert!(html.contains("/dist/veloinfo-client.js"));
+        assert!(html.contains(r#"data-app="usage""#));
+        assert!(html.contains("/pub/usage.css"));
+        assert!(html.contains("window.maplibregl = maplibregl"));
     }
 }

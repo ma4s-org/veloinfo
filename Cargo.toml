@@ -1,3 +1,6 @@
+[workspace]
+members = [".", "client"]
+
 [package]
 name = "veloinfo"
 version = "0.1.0"

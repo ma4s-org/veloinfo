@@ -160,7 +160,7 @@ async fn fetch_all_road_works(conn: &PgPool) {
 /// navigateur à revalider à chaque chargement pour qu'un déploiement soit pris
 /// en compte sans attendre l'expiration du cache heuristique.
 async fn revalidate_static_assets(request: Request, next: Next) -> Response {
-    let is_static = ["/pub/", "/custom-elements/", "/node_modules/", "/dist/"]
+    let is_static = ["/pub/", "/node_modules/", "/dist/"]
         .iter()
         .any(|prefix| request.uri().path().starts_with(prefix));
     let mut response = next.run(request).await;
@@ -536,7 +536,6 @@ async fn main() {
         .nest_service("/.well-known/", ServeDir::new("well-known"))
         .nest_service("/dist/", ServeDir::new("dist"))
         .nest_service("/pub/", ServeDir::new("pub"))
-        .nest_service("/custom-elements/", ServeDir::new("custom-elements"))
         .nest_service("/images/", ServeDir::new(IMAGE_DIR.as_str()))
         .nest_service("/node_modules/", ServeDir::new("node_modules"))
         // État et middleware
@@ -604,6 +603,31 @@ mod tests {
             r#"<link rel="apple-touch-icon" sizes="180x180" href="/pub/apple-touch-icon.png" />"#
         ));
         assert!(html.contains(r#"window.addEventListener('beforeinstallprompt'"#));
+    }
+
+    #[test]
+    fn la_page_accueil_charge_le_client_leptos() {
+        let template = IndexTemplate {
+            title: "Vélo info".to_string(),
+            description: "La carte cyclable".to_string(),
+            url: "https://veloinfo.ca/".to_string(),
+            image: "https://veloinfo.ca/preview.png".to_string(),
+        };
+        let html = template.render().unwrap();
+        assert!(html.contains("/dist/veloinfo-client.js"));
+        assert!(html.contains(r#"<div id="app"></div>"#));
+        assert!(!html.contains("/custom-elements/"));
+        assert!(!html.contains("usage-tracker.js"));
+        assert!(!html.contains("<vi-main>"));
+    }
+
+    #[test]
+    fn le_service_worker_precache_le_client_wasm() {
+        let sw = include_str!("../pub/service-worker.js");
+        assert!(sw.contains("'/dist/veloinfo-client.js'"));
+        assert!(sw.contains("'/dist/veloinfo-client_bg.wasm'"));
+        assert!(!sw.contains("/custom-elements/"));
+        assert!(sw.contains("url.pathname.startsWith('/dist/')"));
     }
 }
 

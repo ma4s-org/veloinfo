@@ -1,0 +1,82 @@
+[package]
+name = "veloinfo-client"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+leptos = { version = "0.8.23", features = ["csr"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+gloo-net = { version = "0.6", features = ["http", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+console_error_panic_hook = "0.1"
+futures = "0.3"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+  "Window",
+  "Document",
+  "Element",
+  "HtmlElement",
+  "HtmlInputElement",
+  "HtmlTextAreaElement",
+  "HtmlFormElement",
+  "HtmlImageElement",
+  "HtmlButtonElement",
+  "HtmlDialogElement",
+  "Node",
+  "NodeList",
+  "Event",
+  "EventTarget",
+  "MouseEvent",
+  "KeyboardEvent",
+  "TouchEvent",
+  "CustomEvent",
+  "Location",
+  "History",
+  "Storage",
+  "Navigator",
+  "Geolocation",
+  "Position",
+  "Coordinates",
+  "PositionError",
+  "PositionOptions",
+  "FormData",
+  "File",
+  "FileList",
+  "Blob",
+  "FileReader",
+  "FilePropertyBag",
+  "Url",
+  "UrlSearchParams",
+  "Request",
+  "RequestInit",
+  "RequestCredentials",
+  "Response",
+  "Headers",
+  "AbortController",
+  "AbortSignal",
+  "WebSocket",
+  "MessageEvent",
+  "SpeechSynthesis",
+  "SpeechSynthesisUtterance",
+  "VisibilityState",
+  "HtmlCanvasElement",
+  "CanvasRenderingContext2d",
+  "DomRect",
+  "CssStyleDeclaration",
+  "Clipboard",
+  "WakeLock",
+  "WakeLockSentinel",
+  "WakeLockType",
+  "ShareData",
+  "ImageBitmap",
+  "ImageBitmapOptions",
+  "ImageOrientation"
+]

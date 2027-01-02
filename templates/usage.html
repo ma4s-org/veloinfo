@@ -8,11 +8,19 @@
     <link rel="icon" href="/pub/favicon.ico">
     <link href="/node_modules/maplibre-gl/dist/maplibre-gl.css" rel="stylesheet">
     <link href="/pub/veloinfo.css" rel="stylesheet">
-    <script type="module" src="/custom-elements/vi-usage.js?v=20261230b"></script>
+    <link href="/pub/usage.css" rel="stylesheet">
+    <script type="module">
+        import * as maplibregl from '/node_modules/maplibre-gl/dist/maplibre-gl.mjs';
+        window.maplibregl = maplibregl;
+    </script>
+    <script type="module">
+        import init from '/dist/veloinfo-client.js';
+        init();
+    </script>
 </head>
 
 <body class="usage-page">
-    <vi-usage></vi-usage>
+    <div id="app" data-app="usage"></div>
 </body>
 
 </html>

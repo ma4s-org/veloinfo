@@ -17,6 +17,10 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y nodejs \
     && rm -rf /var/lib/apt/lists/*
 
+# Client Leptos : cible WebAssembly et générateur de bindings JS.
+RUN rustup target add wasm32-unknown-unknown \
+    && cargo install wasm-bindgen-cli --version 0.2.130
+
 FROM base as dev
 
 # Chromium sert à générer les vignettes cartographiques des messages
@@ -39,7 +43,7 @@ RUN npm i vscode-html-languageservice -g
 RUN echo "db:5432:carte:postgres:postgres" >> /root/.pgpass
 RUN chmod 0600 /root/.pgpass
 
-CMD npm install; cargo watch -x run \
+CMD npm install; ./build-client.sh; cargo watch -x run \
     --ignore "tiles/*" \
     --ignore "dist/*" \
     --ignore "*.osm.pbf" \
@@ -71,7 +75,10 @@ RUN --mount=type=cache,target=/app/target,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     find /usr/local/cargo/registry/src -name .cargo-ok -delete 2>/dev/null || true; \
     cargo build --release \
-    && cp target/release/veloinfo /tmp/veloinfo
+    && cp target/release/veloinfo /tmp/veloinfo \
+    && cargo build --release -p veloinfo-client --target wasm32-unknown-unknown \
+    && mkdir -p /app/dist \
+    && wasm-bindgen --target web --no-typescript --out-dir /app/dist --out-name veloinfo-client target/wasm32-unknown-unknown/release/veloinfo_client.wasm
 
 FROM debian as prod
 
@@ -92,7 +99,7 @@ COPY --from=build /app/migrations /app/migrations
 COPY --from=build /app/pub /app/pub
 COPY --from=build /app/node_modules /app/node_modules
 COPY --from=build /app/well-known /app/well-known
-COPY --from=build /app/custom-elements /app/custom-elements
+COPY --from=build /app/dist /app/dist
 COPY --from=build /app/import.sh /app/import.sh
 COPY --from=build /app/import_srtm.sh /app/import_srtm.sh
 COPY --from=build /app/import.lua /app/import.lua

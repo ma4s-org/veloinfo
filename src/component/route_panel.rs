@@ -26,6 +26,38 @@ pub struct RoutePanel {
     pub names: String,
 }
 
+
+/// Réponse JSON finale du calcul d'itinéraire pour le client Leptos.
+pub fn route_panel_json(
+    safe: &[(f64, f64)],
+    fast: &[(f64, f64)],
+    names_safe: &[Option<String>],
+    names_fast: &[Option<String>],
+    ferry: bool,
+) -> String {
+    serde_json::json!({
+        "coordinates": [
+            safe.iter().map(|(lng, lat)| [*lng, *lat]).collect::<Vec<_>>(),
+            fast.iter().map(|(lng, lat)| [*lng, *lat]).collect::<Vec<_>>(),
+        ],
+        "names": [names_safe, names_fast],
+        "ferry": ferry,
+        "error": "",
+    })
+    .to_string()
+}
+
+/// Réponse JSON d'erreur du calcul d'itinéraire.
+pub fn route_error_json(error: &str) -> String {
+    serde_json::json!({
+        "coordinates": [],
+        "names": [[], []],
+        "ferry": false,
+        "error": error,
+    })
+    .to_string()
+}
+
 impl RoutePanel {
     pub fn error(error: String) -> RoutePanel {
         RoutePanel {
@@ -40,6 +72,9 @@ impl RoutePanel {
 #[derive(Deserialize, Debug)]
 pub struct RouteParams {
     allow_ferry: Option<bool>,
+    /// `json` : réponse JSON finale pour le client Leptos. Le fragment HTML
+    /// `<vi-route-panel>` reste le format par défaut.
+    format: Option<String>,
     /// Identifiant déjà créé par le suivi navigateur (`/stats/route`).
     usage_route_id: Option<String>,
     /// Session du suivi navigateur, pour rattacher l'itinéraire si la demande
@@ -62,6 +97,7 @@ pub async fn route(
     let usage_user_id = usage::connected_user_id(&jar, &state.conn).await;
     ws.on_upgrade(async move |mut socket| {
         let allow_ferry = route_params.allow_ferry.unwrap_or(true);
+        let want_json = route_params.format.as_deref() == Some("json");
         let state = state.clone();
 
         // Le calcul d'itinéraire est l'endroit le plus fiable pour compter une
@@ -113,14 +149,22 @@ pub async fn route(
         {
             Ok(start) => start,
             Err(e) => {
-                let error_panel = RoutePanel::error(format!(
+                let message = format!(
                     "Error while fetching start node for {}, {}: {}",
                     start_lat, start_lng, e
-                ));
-                socket
-                    .send(error_panel.render().unwrap().into())
-                    .await
-                    .unwrap();
+                );
+                if want_json {
+                    socket
+                        .send(route_error_json(&message).into())
+                        .await
+                        .unwrap();
+                } else {
+                    let error_panel = RoutePanel::error(message);
+                    socket
+                        .send(error_panel.render().unwrap().into())
+                        .await
+                        .unwrap();
+                }
                 return;
             }
         };
@@ -134,14 +178,22 @@ pub async fn route(
         {
             Ok(end) => end,
             Err(e) => {
-                let error_panel = RoutePanel::error(format!(
+                let message = format!(
                     "Error while fetching end node for {}, {}: {}",
                     end_lat, end_lng, e
-                ));
-                socket
-                    .send(error_panel.render().unwrap().into())
-                    .await
-                    .unwrap();
+                );
+                if want_json {
+                    socket
+                        .send(route_error_json(&message).into())
+                        .await
+                        .unwrap();
+                } else {
+                    let error_panel = RoutePanel::error(message);
+                    socket
+                        .send(error_panel.render().unwrap().into())
+                        .await
+                        .unwrap();
+                }
                 return;
             }
         };
@@ -174,12 +226,19 @@ pub async fn route(
                 );
 
                 if safe.len() == 0 {
-                    let error_panel =
-                        RoutePanel::error(format!("No route found from {start:?} to {end:?}"));
-                    socket
-                        .send(error_panel.render().unwrap().into())
-                        .await
-                        .unwrap();
+                    let message = format!("No route found from {start:?} to {end:?}");
+                    if want_json {
+                        socket
+                            .send(route_error_json(&message).into())
+                            .await
+                            .unwrap();
+                    } else {
+                        let error_panel = RoutePanel::error(message);
+                        socket
+                            .send(error_panel.render().unwrap().into())
+                            .await
+                            .unwrap();
+                    }
                     return;
                 }
 
@@ -201,26 +260,40 @@ pub async fn route(
             points.iter().map(|point| point.name.clone()).collect();
         let names_fast: Vec<Option<String>> =
             points_rapide.iter().map(|point| point.name.clone()).collect();
-        let names_json = serde_json::to_string(&[names_safe, names_fast])
-            .unwrap_or_else(|e| format!("Error serializing names: {}", e));
-        // HTML-encode the JSON so quotes don't break the HTML attribute.
-        // The browser automatically decodes &quot; &#39; etc. when reading getAttribute().
-        let names_html = names_json
-            .replace('&', "&amp;")
-            .replace('"', "&quot;")
-            .replace('\'', "&#39;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;");
-        let panel = RoutePanel {
-            coordinates: serde_json::to_string(&[edges_coordinate_safe, edges_coordinate_fast])
-                .unwrap_or_else(|e| format!("Error serializing edges: {}", e)),
-            names: names_html,
-            error: "".to_string(),
-            ferry: points.iter().any(|point| point.ferry),
+        let ferry = points.iter().any(|point| point.ferry);
+        if want_json {
+            let safe_points: Vec<(f64, f64)> = points.iter().map(|p| (p.lng, p.lat)).collect();
+            let fast_points: Vec<(f64, f64)> =
+                points_rapide.iter().map(|p| (p.lng, p.lat)).collect();
+            let payload = route_panel_json(
+                &safe_points,
+                &fast_points,
+                &names_safe,
+                &names_fast,
+                ferry,
+            );
+            socket.send(payload.into()).await.unwrap();
+        } else {
+            let names_json = serde_json::to_string(&[names_safe, names_fast])
+                .unwrap_or_else(|e| format!("Error serializing names: {}", e));
+            // HTML-encode the JSON so quotes don't break the HTML attribute.
+            let names_html = names_json
+                .replace('&', "&amp;")
+                .replace('"', "&quot;")
+                .replace('\'', "&#39;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            let panel = RoutePanel {
+                coordinates: serde_json::to_string(&[edges_coordinate_safe, edges_coordinate_fast])
+                    .unwrap_or_else(|e| format!("Error serializing edges: {}", e)),
+                names: names_html,
+                error: "".to_string(),
+                ferry,
+            }
+            .render()
+            .unwrap();
+            socket.send(panel.into()).await.unwrap();
         }
-        .render()
-        .unwrap();
-        socket.send(panel.into()).await.unwrap();
     })
 }
 
@@ -343,4 +416,36 @@ pub async fn recalculate_route(
             .await
             .unwrap();
     })
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn payload_json_contient_les_deux_itineraires_et_les_noms() {
+        let json = route_panel_json(
+            &[(-73.6, 45.5), (-73.55, 45.52)],
+            &[(-73.6, 45.5), (-73.5, 45.53)],
+            &[Some("Rue A".into()), None],
+            &[None, Some("Rue B".into())],
+            true,
+        );
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["coordinates"].as_array().unwrap().len(), 2);
+        assert_eq!(value["coordinates"][0].as_array().unwrap().len(), 2);
+        assert_eq!(value["names"][0][0], "Rue A");
+        assert_eq!(value["names"][1][1], "Rue B");
+        assert_eq!(value["ferry"], true);
+        assert_eq!(value["error"], "");
+    }
+
+    #[test]
+    fn payload_json_erreur_est_compatible_client() {
+        let value: serde_json::Value = serde_json::from_str(&route_error_json("boom")).unwrap();
+        assert_eq!(value["error"], "boom");
+        assert_eq!(value["coordinates"].as_array().unwrap().len(), 0);
+        assert_eq!(value["names"].as_array().unwrap().len(), 2);
+    }
 }

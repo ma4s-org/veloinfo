@@ -2,13 +2,14 @@
 // Intercepte /martin/*, /report/*, /bike_path, et ressources statiques
 // Retourne depuis cache immédiatement, refresh en background, 204 en cas d'erreur
 
-const CACHE_NAME = 'veloinfo-v8';
-const STATIC_CACHE = 'veloinfo-static-v8';
+const CACHE_NAME = 'veloinfo-v9';
+const STATIC_CACHE = 'veloinfo-static-v9';
 
 // Ressources à precacher à l'installation
 const PRECACHE_ASSETS = [
     '/',
-    '/custom-elements/vi-main.js',
+    '/dist/veloinfo-client.js',
+    '/dist/veloinfo-client_bg.wasm',
     '/pub/veloinfo.css',
     '/node_modules/maplibre-gl/dist/maplibre-gl.mjs',
     '/node_modules/maplibre-gl/dist/maplibre-gl.css',
@@ -21,13 +22,6 @@ const PRECACHE_ASSETS = [
     '/pub/install/android.png',
     '/pub/install/apple.png',
     '/pub/install/ios-share.jpg',
-    '/custom-elements/vi-install-utils.js',
-    '/custom-elements/vi-install-ios.js',
-    '/custom-elements/vi-install-android.js',
-    '/custom-elements/vi-install-banner.js',
-    '/custom-elements/vi-photo-gallery.js',
-    '/custom-elements/vi-photo-picker.js',
-    '/custom-elements/vi-onboarding.js',
     '/style.json'
 ];
 
@@ -65,7 +59,7 @@ self.addEventListener('fetch', (event) => {
     
     // Ressources statiques: network-first avec fallback cache (offline support)
     const isStatic = PRECACHE_ASSETS.some(asset => 
-        url.pathname === asset || url.pathname.startsWith('/custom-elements/') ||
+        url.pathname === asset || url.pathname.startsWith('/dist/') ||
         url.pathname.startsWith('/pub/') || url.pathname.startsWith('/node_modules/')
     );
     
