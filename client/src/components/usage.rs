@@ -525,15 +525,89 @@ fn schedule_hide_route_preview(
     hide_timer.set(handle);
 }
 
+
+fn map_detail_padding(map: &JsValue) -> f64 {
+    let Some(detail) = dom::document().get_element_by_id("usage-detail") else { return 0.0 };
+    let hidden = js_sys::Reflect::get(&detail, &JsValue::from_str("hidden"))
+        .ok()
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if hidden {
+        return 0.0;
+    }
+    let detail_width = js_sys::Reflect::get(&detail, &JsValue::from_str("offsetWidth"))
+        .ok()
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0);
+    let panel = detail_width + 20.0;
+    let container = crate::map::call(map, "getContainer", &[]);
+    let map_width = js_sys::Reflect::get(&container, &JsValue::from_str("clientWidth"))
+        .ok()
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0);
+    if map_width > 0.0 {
+        panel.min(map_width * 0.45)
+    } else {
+        panel
+    }
+}
+
+fn focus_map_on_selection(map: &JsValue, selected: &Session, _related: &[Session], panel: f64) {
+    let Some(lng) = selected.lng else { return };
+    let Some(lat) = selected.lat else { return };
+    let current_zoom = crate::map::call(map, "getZoom", &[])
+        .as_f64()
+        .unwrap_or(6.0);
+    let center = js_sys::Array::of2(&JsValue::from_f64(lng), &JsValue::from_f64(lat));
+    let padding = crate::map::js_obj(&[
+        ("top", JsValue::from_f64(0.0)),
+        ("right", JsValue::from_f64(0.0)),
+        ("bottom", JsValue::from_f64(0.0)),
+        ("left", JsValue::from_f64(panel)),
+    ]);
+    let opts = crate::map::js_obj(&[
+        ("center", center.into()),
+        ("zoom", JsValue::from_f64(current_zoom.max(12.0))),
+        ("padding", padding),
+        ("duration", JsValue::from_f64(700.0)),
+    ]);
+    crate::map::call(map, "flyTo", &[opts]);
+}
+
+
+fn update_query_param(key: &str, value: Option<&str>) {
+    let href = dom::window().location().href().unwrap_or_default();
+    if let Ok(url) = web_sys::Url::new(&href) {
+        let params = url.search_params();
+        match value {
+            Some(value) => {
+                let _ = params.set(key, value);
+            }
+            None => params.delete(key),
+        }
+        url.set_search(&params.to_string().as_string().unwrap_or_default());
+        dom::replace_state(&url.href());
+    }
+}
+
 #[component]
 pub fn UsageApp() -> impl IntoView {
-    let filter = RwSignal::new("live".to_string());
-    let platform_window = RwSignal::new("24h".to_string());
+    let initial_filter = dom::search_param("window")
+        .filter(|value| ["live", "24h", "7d", "all"].contains(&value.as_str()))
+        .unwrap_or_else(|| "live".to_string());
+    let initial_traffic_period = dom::search_param("period")
+        .filter(|value| ["day", "week", "month"].contains(&value.as_str()))
+        .unwrap_or_else(|| "day".to_string());
+    let initial_platform_window = dom::search_param("platforms_window")
+        .filter(|value| ["24h", "7d", "all"].contains(&value.as_str()))
+        .unwrap_or_else(|| "24h".to_string());
+    let filter = RwSignal::new(initial_filter);
+    let platform_window = RwSignal::new(initial_platform_window);
     let map_note = RwSignal::new("Chargement…".to_string());
     let map_has_zones = RwSignal::new(true);
     let visitor_has_sessions = RwSignal::new(false);
     let sessions_resp = RwSignal::new(SessionsResponse::default());
-    let traffic_period = RwSignal::new("day".to_string());
+    let traffic_period = RwSignal::new(initial_traffic_period);
     let traffic = RwSignal::new(TrafficResponse::default());
     let route_window = RwSignal::new("24h".to_string());
     let routes = RwSignal::new(RoutesResponse::default());
@@ -555,6 +629,7 @@ pub fn UsageApp() -> impl IntoView {
     let map_handle: Local<std::cell::RefCell<Option<JsValue>>> = Local::new(std::cell::RefCell::new(None));
     let preview_map: Local<std::cell::RefCell<Option<JsValue>>> = Local::new(std::cell::RefCell::new(None));
     let map_version = RwSignal::new(0u32);
+    let last_focus_key = Local::new(std::cell::RefCell::new(String::new()));
     let map_loaded_version = RwSignal::new(0u32);
     let has_fit_bounds = Local::new(std::cell::Cell::new(false));
 
@@ -814,6 +889,23 @@ pub fn UsageApp() -> impl IntoView {
                     let data = serde_json::json!({"type": "FeatureCollection", "features": features});
                     crate::map::call(&src, "setData", &[crate::map::js_value(&data)]);
                 }
+                if let Some(current) = &selected {
+                    let key = current.id.clone();
+                    if *last_focus_key.borrow() != key {
+                        *last_focus_key.borrow_mut() = key;
+                        let map_clone = map.clone();
+                        let selected_clone = current.clone();
+                        let related_clone = related.clone();
+                        // Attendre que le panneau de détail soit rendu pour
+                        // connaître sa largeur avant de calculer le padding.
+                        dom::set_timeout(0, move || {
+                            let panel = map_detail_padding(&map_clone);
+                            focus_map_on_selection(&map_clone, &selected_clone, &related_clone, panel);
+                        });
+                    }
+                } else {
+                    last_focus_key.borrow_mut().clear();
+                }
             }
         });
         let tick = dom::set_interval(REFRESH_MS as i32, move || {
@@ -892,6 +984,7 @@ pub fn UsageApp() -> impl IntoView {
                                 class=move || if platform_window.get() == value { "active" } else { "" }
                                 on:click=move |_| {
                                     platform_window.set(value.to_string());
+                                    update_query_param("platforms_window", if value == "24h" { None } else { Some(value) });
                                     refresh_sessions();
                                 }>{label}</button>
                         }).collect_view()}
@@ -1442,6 +1535,7 @@ pub fn UsageApp() -> impl IntoView {
                                 class=move || if traffic_period.get() == value { "active" } else { "" }
                                 on:click=move |_| {
                                     traffic_period.set(value.to_string());
+                                    update_query_param("period", if value == "day" { None } else { Some(value) });
                                     refresh_traffic();
                                 }>{label}</button>
                         }).collect_view()}
